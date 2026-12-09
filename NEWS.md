@@ -1,3 +1,31 @@
+# sdcHierarchies 0.24.0
+- Performance: `hier_info()` computes the information about all nodes of a
+  hierarchy within one pass over the tree instead of one pass per node, which
+  was quadratic in the number of nodes. The leaves below each node, which
+  `hier_grid()` with `add_contributing_cells = TRUE` and `hier_create_ids()`
+  use, are derived within one pass too.
+- Performance: `hier_grid()` with `add_contributing_cells = TRUE` builds the
+  column of contributing leaf ids dimension by dimension instead of row by row,
+  where every row set up its own expansion of the leaves that contribute to it.
+- Performance: `hier_codes()` numbered the children of a parent by looking each
+  of them up in the tree on its own, and `.required_digits()` measured the width
+  of a level in the same way; both now do their work within one pass per level.
+  `hier_grid()` uses them once per dimension and `hier_convert()` uses them 
+  for its `code` and `sdc` formats.
+- Bugfix: `hier_convert(as = "sdc")` gave up with `invalid 'times' argument` for
+  hierarchies in which removing the bogus codes empties a whole level, which a
+  long chain of single-child parents below a node with several children does. It
+  now returns the codes, with `NA` for those nodes whose parent was removed which is
+  the same it already returned for the shapes that did not break.
+- Internal: the information that is derived from a tree (parents, children,
+  levels, bogus codes and contributing codes) is now computed once by a tree
+  index in `src/tree-index.cpp`; `rcpp_info_batch()`,
+  `rcpp_contributing_leaves()`, `rcpp_get_leaves_list()` and `rcpp_is_bogus()`
+  in `src/info-functions.cpp` are written against it. `hier_info()` uses
+  `rcpp_info_batch()`, and the internal `rcpp_info()`, `rcpp_leafinfo()` and
+  `rcpp_tree_to_matrix()` are gone, which had derived the same information again
+  for a single node or in a shape nothing used.
+
 # sdcHierarchies 0.23.2
 - Improvement: no warnings when reading hrc-Files that have no final EOL.
 
