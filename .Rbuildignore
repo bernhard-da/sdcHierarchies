@@ -10,3 +10,4 @@ README.Rmd
 pkgdown
 ^\.covrignore$
 ^\.github$
+^IDEAS\.md$
