@@ -17,7 +17,7 @@
       </button>
       <span class="navbar-brand">
         <a class="navbar-link" href="../index.html">sdcHierarchies</a>
-        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="">0.23.2</span>
+        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="">0.24.0</span>
       </span>
     </div>
 
@@ -54,11 +54,19 @@
   <div class="col-md-9 contents">
     <div class="page-header">
       <h1 data-toc-skip>Changelog <small></small></h1>
-      <small>Source: <a href="https://github.com/bernhard-da/sdcHierarchies/blob/v0.23.2/NEWS.md" class="external-link"><code>NEWS.md</code></a></small>
+      <small>Source: <a href="https://github.com/bernhard-da/sdcHierarchies/blob/master/NEWS.md" class="external-link"><code>NEWS.md</code></a></small>
     </div>
 
     <div class="section level2">
-<h2 class="page-header" data-toc-text="0.23.2" id="sdchierarchies-0232">sdcHierarchies 0.23.2<a class="anchor" aria-label="anchor" href="#sdchierarchies-0232"></a></h2>
+<h2 class="page-header" data-toc-text="0.24.0" id="sdchierarchies-0240">sdcHierarchies 0.24.0<a class="anchor" aria-label="anchor" href="#sdchierarchies-0240"></a></h2>
+<ul><li>Performance: <code><a href="../reference/hier_info.html">hier_info()</a></code> computes the information about all nodes of a hierarchy within one pass over the tree instead of one pass per node, which was quadratic in the number of nodes. The leaves below each node, which <code><a href="../reference/hier_grid.html">hier_grid()</a></code> with <code>add_contributing_cells = TRUE</code> and <code><a href="../reference/hier_create_ids.html">hier_create_ids()</a></code> use, are derived within one pass too.</li>
+<li>Performance: <code><a href="../reference/hier_grid.html">hier_grid()</a></code> with <code>add_contributing_cells = TRUE</code> builds the column of contributing leaf ids dimension by dimension instead of row by row, where every row set up its own expansion of the leaves that contribute to it.</li>
+<li>Performance: <code><a href="../reference/hier_codes.html">hier_codes()</a></code> numbered the children of a parent by looking each of them up in the tree on its own, and <code>.required_digits()</code> measured the width of a level in the same way; both now do their work within one pass per level. <code><a href="../reference/hier_grid.html">hier_grid()</a></code> uses them once per dimension and <code><a href="../reference/hier_convert.html">hier_convert()</a></code> uses them for its <code>code</code> and <code>sdc</code> formats.</li>
+<li>Bugfix: <code>hier_convert(as = "sdc")</code> gave up with <code>invalid 'times' argument</code> for hierarchies in which removing the bogus codes empties a whole level, which a long chain of single-child parents below a node with several children does. It now returns the codes, with <code>NA</code> for those nodes whose parent was removed which is the same it already returned for the shapes that did not break.</li>
+<li>Internal: the information that is derived from a tree (parents, children, levels, bogus codes and contributing codes) is now computed once by a tree index in <code>src/tree-index.cpp</code>; <code>rcpp_info_batch()</code>, <code>rcpp_contributing_leaves()</code>, <code>rcpp_get_leaves_list()</code> and <code>rcpp_is_bogus()</code> in <code>src/info-functions.cpp</code> are written against it. <code><a href="../reference/hier_info.html">hier_info()</a></code> uses <code>rcpp_info_batch()</code>, and the internal <code>rcpp_info()</code>, <code>rcpp_leafinfo()</code> and <code>rcpp_tree_to_matrix()</code> are gone, which had derived the same information again for a single node or in a shape nothing used.</li>
+</ul></div>
+    <div class="section level2">
+<h2 class="page-header" data-toc-text="0.23.2" id="sdchierarchies-0232">sdcHierarchies 0.23.2<small>2026-11-05</small><a class="anchor" aria-label="anchor" href="#sdchierarchies-0232"></a></h2>
 <ul><li>Improvement: no warnings when reading hrc-Files that have no final EOL.</li>
 </ul></div>
     <div class="section level2">
