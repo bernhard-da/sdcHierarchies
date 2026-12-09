@@ -45,11 +45,10 @@ hier_info <- function(tree, nodes=NULL) {
     stopifnot(sum(duplicated(nodes)) == 0)
   }
 
+  # all required information is computed within one pass over the tree
+  res <- rcpp_info_batch(tree = tree, nodes = nodes)
   if (length(nodes) == 1) {
-    res <- .info(tree = tree, leaf = nodes)
-  } else {
-    res <- lapply(nodes, .info, tree = tree)
-    names(res) <- nodes
+    return(res[[1]])
   }
   res
 }

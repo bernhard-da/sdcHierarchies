@@ -174,19 +174,100 @@ hier_grid <- function(..., add_dups = TRUE, add_levs = FALSE,
 
   # add contributing leaf ids
   if (add_contributing_cells) {
-    contrib_ids <- lapply(seq_len(nrow(codes)), function(row_idx) {
-      dim_indices <- lapply(seq_along(args), function(dim_idx) {
-        node_name <- codes[[paste0("v", dim_idx)]][row_idx]
-        leaf_maps[[dim_idx]][[node_name]]
-      })
-      idx_grid <- as.matrix(expand.grid(dim_indices))
-      return(as.integer((idx_grid - 1) %*% multipliers + 1))
-    })
     data.table::set(
       x = codes,
       j = "contributing_leaf_ids",
-      value = contrib_ids
+      value = .contributing_leaf_ids(grid_list, leaf_maps, multipliers)
     )
   }
   return(codes)
+}
+
+# the ids of all leaves that contribute to every row of the grid
+#
+# a leaf id is 1 + sum over the dimensions of (position of the leaf within its
+# own dimension - 1) * multiplier, so the ids contributing to one row are the
+# sums of one vector of offsets per dimension. The column can therefore be
+# built dimension by dimension - each pass multiplies the number of entries by
+# the number of leaves below the code of that row - instead of row by row,
+# where every row would have to set up its own expansion.
+.contributing_leaf_ids <- function(grid_list, leaf_maps, multipliers) {
+  nr_dims <- length(grid_list)
+  nr_codes <- lengths(grid_list)
+  nr_rows <- prod(as.numeric(nr_codes))
+
+  # every row starts out with a single offset of zero, which is multiplied up
+  # dimension by dimension
+  offsets <- numeric(nr_rows)
+  nr_per_row <- rep(1L, nr_rows)
+
+  for (i in seq_len(nr_dims)) {
+    # the leaves below the codes of this dimension, as offsets within the final
+    # ids and in the order in which the codes appear in the grid; the offsets
+    # stay doubles, as the ids are computed in doubles before being turned into
+    # integers
+    pos <- match(grid_list[[i]], names(leaf_maps[[i]]))
+    if (anyNA(pos)) {
+      e <- "not all codes of the grid are available in the hierarchy."
+      stop(e, call. = FALSE)
+    }
+    mult <- as.numeric(multipliers[[i]])
+    offs <- lapply(leaf_maps[[i]][pos], function(p) (p - 1) * mult)
+    nr_offs <- lengths(offs)
+    start_offs <- cumsum(nr_offs) - nr_offs
+    flat_offs <- unlist(offs, use.names = FALSE)
+
+    # which code of this dimension a row holds: expand.grid() repeats the codes
+    # of the first dimension the slowest and runs through the ones of the last
+    # dimension the fastest
+    code_of_row <- rep(
+      seq_len(nr_codes[[i]]),
+      each = as.integer(prod(nr_codes[seq_len(i - 1L)])),
+      times = as.integer(prod(nr_codes[-seq_len(i)]))
+    )
+    nr_this <- nr_offs[code_of_row]
+
+    # the offsets of this dimension, concatenated over the rows
+    this <- flat_offs[
+      sequence(nr_this) + rep(start_offs[code_of_row], times = nr_this)
+    ]
+
+    nr_next <- as.numeric(nr_per_row) * nr_this
+    if (sum(nr_next) > .Machine$integer.max) {
+      e <- "the grid has more contributing leaves than can be held in memory."
+      stop(e, call. = FALSE)
+    }
+    nr_next <- as.integer(nr_next)
+
+    # within a row, the offsets that are already there vary the fastest and the
+    # ones of this dimension the slowest, which is the order expand.grid() uses;
+    # that means the block of the row has to run through once per offset of this
+    # dimension, while every offset of this dimension is repeated as many times
+    # as the block of the row is long
+    new <- rep(this, times = rep(nr_per_row, times = nr_this))
+    if (any(nr_per_row > 1L)) {
+      start <- cumsum(nr_per_row) - nr_per_row
+      new <- new + offsets[
+        rep(start, times = nr_next) +
+          (sequence(nr_next) - 1L) %% rep(nr_per_row, times = nr_next) + 1L
+      ]
+    } else {
+      new <- new + rep(offsets, times = nr_this)
+    }
+
+    offsets <- new
+    nr_per_row <- nr_next
+  }
+
+  offsets <- as.integer(offsets + 1)
+
+  # into one vector per row of the grid: the entries of a row follow each other,
+  # so its range is all that is needed to cut it out - splitting by a factor
+  # instead would have to look up every entry again, which costs more than the
+  # split itself
+  ends <- cumsum(nr_per_row)
+  starts <- c(1L, ends[seq_len(length(nr_per_row) - 1L)] + 1L)
+  unname(Map(function(from, to) {
+    if (to >= from) offsets[from:to] else integer(0)
+  }, starts, ends))
 }

@@ -216,3 +216,55 @@ nnb <- c("b2", "b3", "b0")
 h <- hier_add(h, root = "B", nodes = nnb)
 res <- hier_convert(h, as = "df")
 expect_equal(res$name, c("total", "B", nnb, "C", "A"))
+
+context("Information about all nodes within one pass")
+
+tree <- hier_create(root = "Total", nodes = c("A", "B", "C"))
+tree <- hier_add(tree = tree, root = "A", nodes = c("a1", "a2"))
+tree <- hier_add(tree = tree, root = "B", nodes = "b1")
+
+# everything is computed within one pass over the tree, which has to give the
+# same information as asking for a node on its own
+all_info <- hier_info(tree)
+expect_identical(names(all_info), .all_nodes(tree))
+for (node in names(all_info)) {
+  expect_identical(all_info[[node]], hier_info(tree, nodes = node), info = node)
+}
+
+# a subset keeps the order of the nodes that were asked for
+expect_identical(
+  names(hier_info(tree, nodes = c("b1", "Total", "a2"))),
+  c("b1", "Total", "a2")
+)
+
+# the shape of the information about one node
+one <- hier_info(tree, nodes = "a1")
+expect_identical(
+  names(one),
+  c(
+    "name", "is_rootnode", "level", "is_leaf", "siblings",
+    "contributing_codes", "children", "parent", "is_bogus", "parent_bogus"
+  )
+)
+expect_identical(one$name, "a1")
+expect_type(one$level, "integer")
+expect_identical(one$children, character(0))
+expect_identical(hier_info(tree, nodes = character(0)), setNames(list(), character(0)))
+
+# the rootnode is its own parent and carries its own level
+root <- hier_info(tree, nodes = "Total")
+expect_true(root$is_rootnode)
+expect_identical(root$parent, "Total")
+expect_identical(root$parent_bogus, "Total")
+expect_identical(root$level, 1L)
+expect_identical(root$siblings, character(0))
+
+# non-existing nodes; the information about many nodes at once is what
+# hier_info() uses and a node that is not part of the tree is not a bogus one
+expect_error(
+  rcpp_info_batch(tree, c("Total", "x")),
+  "does not exist in the hierarchy"
+)
+expect_false(rcpp_is_bogus(tree, "x"))
+expect_true(rcpp_is_bogus(tree, "b1"))
+expect_false(rcpp_is_bogus(tree, "B"))

@@ -83,6 +83,28 @@ test_that("hier_grid contributing cells and leaf_ids work correctly", {
   expect_identical(
     length(r2_ext[v1 == "Total" & v2 == "Total"]$contributing_leaf_ids[[1]]), 15L
   )
+
+  # the ids within a cell are not sorted: they follow the leaves in the order of
+  # the breadth-first search below each code, expanded such that the leaves of
+  # the first dimension vary the fastest
+  expect_identical(
+    r5[v1 == "Total" & v2 == "Total", contributing_leaf_ids[[1]]],
+    c(1:3, 7:9, 13:15, 4:6, 10:12)
+  )
+  expect_identical(
+    r2_ext[v1 == "aa1" & v2 == "Total", contributing_leaf_ids[[1]]],
+    c(3L, 9L, 15L, 6L, 12L)
+  )
+  # a cell whose code is a bogus chain holds the one leaf it stands for
+  expect_identical(r5[v1 == "A" & v2 == "b", contributing_leaf_ids[[1]]], 6L)
+  # and the cell of two terminal codes is that terminal leaf
+  expect_identical(r2_ext[v1 == "C" & v2 == "e", contributing_leaf_ids[[1]]], 14L)
+
+  # everything the column holds, as an aggregate over both grids
+  expect_identical(sum(lengths(r5$contributing_leaf_ids)), 96L)
+  expect_identical(sum(unlist(r5$contributing_leaf_ids)), 792L)
+  expect_identical(sum(lengths(r2_ext$contributing_leaf_ids)), 60L)
+  expect_identical(sum(unlist(r2_ext$contributing_leaf_ids)), 480L)
 })
 
 test_that("hier_create_ids matches grid logic", {
@@ -99,4 +121,14 @@ test_that("hier_create_ids matches grid logic", {
   r_final <- hier_grid(h1, h2, add_contributing_cells = TRUE)
   total_contribs <- r_final[v1 == "Total" & v2 == "Total", contributing_leaf_ids[[1]]]
   expect_true(all(ids %in% total_contribs))
+})
+
+test_that("the leaves below a node come in the order of a breadth-first search", {
+  # both hier_grid(add_contributing_cells = TRUE) and hier_create_ids() build
+  # on this order
+  leaves <- rcpp_get_leaves_list(h1)
+  expect_identical(names(leaves), h1$leaf)
+  expect_identical(leaves[["Total"]], c("B", "C", "aa1"))
+  expect_identical(leaves[["A"]], "aa1")
+  expect_identical(leaves[["B"]], "B")
 })

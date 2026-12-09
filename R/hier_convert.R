@@ -156,7 +156,8 @@ hier_convert <- function(tree, as="df") {
 
   # node to code
   .to_code <- function(tree) {
-    all_names <- .all_nodes(tree)
+    node_names <- .all_nodes(tree)
+    all_names <- node_names
     code <- "library(sdcHierarchies)"
 
     root <- .rootnode(tree)
@@ -174,9 +175,12 @@ hier_convert <- function(tree, as="df") {
     code <- c(code, code_tot)
 
     if (length(all_names) > 0) {
+      # the information about all nodes is computed once, the loop below only
+      # works on that result
+      all_info <- hier_info(tree = tree, nodes = node_names)
       while (length(all_names) > 0) {
         lev <- all_names[1]
-        info <- hier_info(tree = tree, nodes = lev)
+        info <- all_info[[match(lev, node_names)]]
         nn <- setdiff(c(lev, info$siblings), NA)
         all_names <- setdiff(all_names, nn)
 

@@ -13,72 +13,47 @@
 #' h <- hier_add(h, root = "A", nodes = c("a1", "a5"))
 #' hier_codes(h)
 hier_codes <- function(tree) {
-  # simple re-implementation of stringr::str_pad(.., side = "left", pad = "0")
-  str_pad_left_zero <- function(string, width) {
-    string <- as.character(string)
-    n <- nchar(string)
-    pad_len <- pmax(width - n, 0)
-    padding <- mapply(function(p) paste(rep("0", p), collapse = ""), pad_len)
-    paste0(padding, string)
-  }
-
-  update_level <- function(x, lev = 2, req_digits) {
-    level <- leaf <- codes_default <- NULL
-    stopifnot(lev <= length(req_digits))
-    stopifnot(lev >= 1)
-    get_pos_start <- function(lev, req_digits) {
-      if (lev == 1) {
-        return(1)
-      }
-      cumsum(req_digits)[(lev - 1)] + 1
-    }
-    get_pos_end <- function(lev, req_digits) {
-      cumsum(req_digits)[lev]
-    }
-
-    cs <- cumsum(req_digits)
-    dd <- req_digits[lev]
-
-    pos_start <- get_pos_start(lev = lev, req_digits = req_digits)
-    pos_end <- get_pos_end(lev = lev, req_digits = req_digits)
-
-    tmp <- x[level == lev]
-    spl <- split(tmp, tmp$root)
-    for (split_id in seq_len(length(spl))) {
-      # 1: Use parent code (using x$root)
-      tmp <- spl[[split_id]]
-      code_parent <- x[leaf == tmp$root[1], codes_default][1]
-      tmp[, codes_default := code_parent]
-
-      # 2: Update of `code_default`
-      substr(tmp$codes_default, pos_start, pos_end) <- str_pad_left_zero(seq_len(nrow(tmp)), width = dd)
-      spl[[split_id]] <- tmp
-    }
-    tmp <- rbindlist(spl)
-    x[tmp$id, codes_default := tmp$codes_default]
-    x
-  }
-
   .is_valid(tree)
+
   req_digits <- .required_digits(tree)
+  leaf <- tree$leaf
+  root <- tree$root
+  level <- tree$level
 
-  x <- copy(tree)
-  x$id <- seq_len(nrow(x))
+  # every node starts with as many zeros as the codes of the tree are wide; the
+  # code of a node is that of its parent with the digits of its own level
+  # replaced by its number among the children of that parent
+  codes <- rep(strrep("0", sum(req_digits)), length(leaf))
 
-  cc <- paste(rep("0", sum(req_digits)), collapse = "")
-  x$codes_default <- rep(cc, nrow(x))
+  if (length(leaf) > 1L) {
+    # the row of the parent of every node, of which the rootnode is its own; a
+    # node whose parent is not part of the tree gets an NA code, which is also
+    # what the version before made of a parent it could not look up
+    parent <- match(root, leaf)
+    ends <- as.integer(cumsum(req_digits))
+    starts <- c(1L, ends[seq_len(length(ends) - 1L)] + 1L)
 
-  if (nrow(x) > 1) {
-    for (lev in 2:max(x$level)) {
-      x <- update_level(x = x, lev = lev, req_digits = req_digits)
+    # one pass per level, from the top down, so that the code of a parent is
+    # finished before its children are numbered
+    for (lev in seq.int(2L, max(level))) {
+      ind <- which(level == lev)
+      # the children of one parent are numbered in the order of the tree, which
+      # is the order in which they were added
+      nr <- data.table::rowid(root[ind])
+      own <- codes[parent[ind]]
+      substr(own, starts[[lev]], ends[[lev]]) <- sprintf(
+        paste0("%0", req_digits[[lev]], "d"), nr
+      )
+      codes[ind] <- own
     }
   }
 
-  # Sort
-  data.table::setorderv(x, "codes_default")
-  out <- x$codes_default
-  names(out) <- x$leaf
-  return(out)
+  # the codes are sorted by their bytes, as data.table sorts them
+  out <- data.table::data.table(leaf = leaf, codes_default = codes)
+  data.table::setorderv(out, "codes_default")
+  codes <- out$codes_default
+  names(codes) <- out$leaf
+  return(codes)
 }
 
 # tree <- hier_create(root = "total", nodes = LETTERS[1:10])

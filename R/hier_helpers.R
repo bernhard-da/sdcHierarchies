@@ -171,12 +171,6 @@
   return(newtree)
 }
 
-# info about a single leaf in the tree
-.info <- function(tree, leaf) {
-  stopifnot(rlang::is_scalar_character(leaf))
-  rcpp_info(tree = tree, leaf = leaf)
-}
-
 # is the tree sorted?
 .is_sorted <- function(tree) {
   x <- attr(tree, "is_sorted")
@@ -186,35 +180,24 @@
   x == TRUE
 }
 
-# data.table with each level being in a sperate column
-.tree_to_cols <- function(tree) {
-  # using the rcpp-utility function, we get a matrix
-  mat <- rcpp_tree_to_matrix(tree)
-
-  # convert to data.table
-  dt <- as.data.table(mat)
-
-  # set variable names
-  data.table::setnames(dt, paste0("V", 1:ncol(dt)))
-  return(dt)
-}
-
 # compute the number of required digits for each level of the tree
 .required_digits <- function(tree) {
-  dt <- .tree_to_cols(tree)
+  level <- NULL
+
+  nr_levels <- .nr_levels(tree)
 
   # only rootnode
-  if (ncol(dt) == 1) {
+  if (nr_levels == 1L) {
     return(c(1))
   }
 
-  req_digits <- rep(NA, .nr_levels(tree))
-  req_digits[1] <- 1
-  for (i in 2:ncol(dt)) {
-    tmp <- na.omit(unique(dt[, c(i - 1, i), with = FALSE]))
-    s <- split(tmp, tmp[[1]])
-    req_digits[i] <- max(nchar(sapply(s, nrow)))
-  }
+  # a level is as wide as the widest number of children a parent of that level
+  # has, which is counted within one pass over the tree
+  children <- tree[level > 1L, list(nr = .N), by = c("root", "level")]
+  widest <- tapply(children$nr, children$level, max)
+
+  req_digits <- rep(1, nr_levels)
+  req_digits[as.integer(names(widest))] <- nchar(as.integer(widest))
   req_digits
 }
 

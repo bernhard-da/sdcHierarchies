@@ -10,6 +10,53 @@ Rcpp::Rostream<true>&  Rcpp::Rcout = Rcpp::Rcpp_cout_get();
 Rcpp::Rostream<false>& Rcpp::Rcerr = Rcpp::Rcpp_cerr_get();
 #endif
 
+// rcpp_contributing_leaves
+CharacterVector rcpp_contributing_leaves(DataFrame tree, CharacterVector leaf);
+RcppExport SEXP _sdcHierarchies_rcpp_contributing_leaves(SEXP treeSEXP, SEXP leafSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< DataFrame >::type tree(treeSEXP);
+    Rcpp::traits::input_parameter< CharacterVector >::type leaf(leafSEXP);
+    rcpp_result_gen = Rcpp::wrap(rcpp_contributing_leaves(tree, leaf));
+    return rcpp_result_gen;
+END_RCPP
+}
+// rcpp_is_bogus
+bool rcpp_is_bogus(DataFrame tree, CharacterVector leaf);
+RcppExport SEXP _sdcHierarchies_rcpp_is_bogus(SEXP treeSEXP, SEXP leafSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< DataFrame >::type tree(treeSEXP);
+    Rcpp::traits::input_parameter< CharacterVector >::type leaf(leafSEXP);
+    rcpp_result_gen = Rcpp::wrap(rcpp_is_bogus(tree, leaf));
+    return rcpp_result_gen;
+END_RCPP
+}
+// rcpp_info_batch
+List rcpp_info_batch(DataFrame tree, CharacterVector nodes);
+RcppExport SEXP _sdcHierarchies_rcpp_info_batch(SEXP treeSEXP, SEXP nodesSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< DataFrame >::type tree(treeSEXP);
+    Rcpp::traits::input_parameter< CharacterVector >::type nodes(nodesSEXP);
+    rcpp_result_gen = Rcpp::wrap(rcpp_info_batch(tree, nodes));
+    return rcpp_result_gen;
+END_RCPP
+}
+// rcpp_get_leaves_list
+List rcpp_get_leaves_list(DataFrame tree);
+RcppExport SEXP _sdcHierarchies_rcpp_get_leaves_list(SEXP treeSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< DataFrame >::type tree(treeSEXP);
+    rcpp_result_gen = Rcpp::wrap(rcpp_get_leaves_list(tree));
+    return rcpp_result_gen;
+END_RCPP
+}
 // rcpp_all_nodes
 CharacterVector rcpp_all_nodes(DataFrame tree);
 RcppExport SEXP _sdcHierarchies_rcpp_all_nodes(SEXP treeSEXP) {
@@ -115,30 +162,6 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
-// rcpp_contributing_leaves
-CharacterVector rcpp_contributing_leaves(DataFrame tree, CharacterVector leaf);
-RcppExport SEXP _sdcHierarchies_rcpp_contributing_leaves(SEXP treeSEXP, SEXP leafSEXP) {
-BEGIN_RCPP
-    Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< DataFrame >::type tree(treeSEXP);
-    Rcpp::traits::input_parameter< CharacterVector >::type leaf(leafSEXP);
-    rcpp_result_gen = Rcpp::wrap(rcpp_contributing_leaves(tree, leaf));
-    return rcpp_result_gen;
-END_RCPP
-}
-// rcpp_leafinfo
-List rcpp_leafinfo(DataFrame tree, CharacterVector leaf);
-RcppExport SEXP _sdcHierarchies_rcpp_leafinfo(SEXP treeSEXP, SEXP leafSEXP) {
-BEGIN_RCPP
-    Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< DataFrame >::type tree(treeSEXP);
-    Rcpp::traits::input_parameter< CharacterVector >::type leaf(leafSEXP);
-    rcpp_result_gen = Rcpp::wrap(rcpp_leafinfo(tree, leaf));
-    return rcpp_result_gen;
-END_RCPP
-}
 // rcpp_level
 int rcpp_level(DataFrame tree, CharacterVector leaf);
 RcppExport SEXP _sdcHierarchies_rcpp_level(SEXP treeSEXP, SEXP leafSEXP) {
@@ -182,18 +205,6 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< DataFrame >::type tree(treeSEXP);
     Rcpp::traits::input_parameter< CharacterVector >::type leaf(leafSEXP);
     rcpp_result_gen = Rcpp::wrap(rcpp_path(tree, leaf));
-    return rcpp_result_gen;
-END_RCPP
-}
-// rcpp_is_bogus
-bool rcpp_is_bogus(DataFrame tree, CharacterVector leaf);
-RcppExport SEXP _sdcHierarchies_rcpp_is_bogus(SEXP treeSEXP, SEXP leafSEXP) {
-BEGIN_RCPP
-    Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< DataFrame >::type tree(treeSEXP);
-    Rcpp::traits::input_parameter< CharacterVector >::type leaf(leafSEXP);
-    rcpp_result_gen = Rcpp::wrap(rcpp_is_bogus(tree, leaf));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -277,18 +288,6 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
-// rcpp_info
-List rcpp_info(DataFrame tree, CharacterVector leaf);
-RcppExport SEXP _sdcHierarchies_rcpp_info(SEXP treeSEXP, SEXP leafSEXP) {
-BEGIN_RCPP
-    Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< DataFrame >::type tree(treeSEXP);
-    Rcpp::traits::input_parameter< CharacterVector >::type leaf(leafSEXP);
-    rcpp_result_gen = Rcpp::wrap(rcpp_info(tree, leaf));
-    return rcpp_result_gen;
-END_RCPP
-}
 // rcpp_get_sort_order
 IntegerVector rcpp_get_sort_order(DataFrame tree);
 RcppExport SEXP _sdcHierarchies_rcpp_get_sort_order(SEXP treeSEXP) {
@@ -300,30 +299,12 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
-// rcpp_tree_to_matrix
-CharacterMatrix rcpp_tree_to_matrix(DataFrame tree);
-RcppExport SEXP _sdcHierarchies_rcpp_tree_to_matrix(SEXP treeSEXP) {
-BEGIN_RCPP
-    Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< DataFrame >::type tree(treeSEXP);
-    rcpp_result_gen = Rcpp::wrap(rcpp_tree_to_matrix(tree));
-    return rcpp_result_gen;
-END_RCPP
-}
-// rcpp_get_leaves_list
-List rcpp_get_leaves_list(DataFrame tree);
-RcppExport SEXP _sdcHierarchies_rcpp_get_leaves_list(SEXP treeSEXP) {
-BEGIN_RCPP
-    Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< DataFrame >::type tree(treeSEXP);
-    rcpp_result_gen = Rcpp::wrap(rcpp_get_leaves_list(tree));
-    return rcpp_result_gen;
-END_RCPP
-}
 
 static const R_CallMethodDef CallEntries[] = {
+    {"_sdcHierarchies_rcpp_contributing_leaves", (DL_FUNC) &_sdcHierarchies_rcpp_contributing_leaves, 2},
+    {"_sdcHierarchies_rcpp_is_bogus", (DL_FUNC) &_sdcHierarchies_rcpp_is_bogus, 2},
+    {"_sdcHierarchies_rcpp_info_batch", (DL_FUNC) &_sdcHierarchies_rcpp_info_batch, 2},
+    {"_sdcHierarchies_rcpp_get_leaves_list", (DL_FUNC) &_sdcHierarchies_rcpp_get_leaves_list, 1},
     {"_sdcHierarchies_rcpp_all_nodes", (DL_FUNC) &_sdcHierarchies_rcpp_all_nodes, 1},
     {"_sdcHierarchies_rcpp_rootnode", (DL_FUNC) &_sdcHierarchies_rcpp_rootnode, 1},
     {"_sdcHierarchies_rcpp_exists", (DL_FUNC) &_sdcHierarchies_rcpp_exists, 2},
@@ -333,13 +314,10 @@ static const R_CallMethodDef CallEntries[] = {
     {"_sdcHierarchies_rcpp_siblings", (DL_FUNC) &_sdcHierarchies_rcpp_siblings, 2},
     {"_sdcHierarchies_rcpp_bogus_codes", (DL_FUNC) &_sdcHierarchies_rcpp_bogus_codes, 1},
     {"_sdcHierarchies_rcpp_replace_with_bogusparent", (DL_FUNC) &_sdcHierarchies_rcpp_replace_with_bogusparent, 2},
-    {"_sdcHierarchies_rcpp_contributing_leaves", (DL_FUNC) &_sdcHierarchies_rcpp_contributing_leaves, 2},
-    {"_sdcHierarchies_rcpp_leafinfo", (DL_FUNC) &_sdcHierarchies_rcpp_leafinfo, 2},
     {"_sdcHierarchies_rcpp_level", (DL_FUNC) &_sdcHierarchies_rcpp_level, 2},
     {"_sdcHierarchies_rcpp_levels", (DL_FUNC) &_sdcHierarchies_rcpp_levels, 1},
     {"_sdcHierarchies_rcpp_nr_levels", (DL_FUNC) &_sdcHierarchies_rcpp_nr_levels, 1},
     {"_sdcHierarchies_rcpp_path", (DL_FUNC) &_sdcHierarchies_rcpp_path, 2},
-    {"_sdcHierarchies_rcpp_is_bogus", (DL_FUNC) &_sdcHierarchies_rcpp_is_bogus, 2},
     {"_sdcHierarchies_rcpp_all_leaves", (DL_FUNC) &_sdcHierarchies_rcpp_all_leaves, 1},
     {"_sdcHierarchies_rcpp_contains_hier", (DL_FUNC) &_sdcHierarchies_rcpp_contains_hier, 3},
     {"_sdcHierarchies_rcpp_is_minimal_code", (DL_FUNC) &_sdcHierarchies_rcpp_is_minimal_code, 1},
@@ -347,10 +325,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_sdcHierarchies_rcpp_is_subtotal", (DL_FUNC) &_sdcHierarchies_rcpp_is_subtotal, 1},
     {"_sdcHierarchies_rcpp_subtotals", (DL_FUNC) &_sdcHierarchies_rcpp_subtotals, 1},
     {"_sdcHierarchies_rcpp_prune", (DL_FUNC) &_sdcHierarchies_rcpp_prune, 2},
-    {"_sdcHierarchies_rcpp_info", (DL_FUNC) &_sdcHierarchies_rcpp_info, 2},
     {"_sdcHierarchies_rcpp_get_sort_order", (DL_FUNC) &_sdcHierarchies_rcpp_get_sort_order, 1},
-    {"_sdcHierarchies_rcpp_tree_to_matrix", (DL_FUNC) &_sdcHierarchies_rcpp_tree_to_matrix, 1},
-    {"_sdcHierarchies_rcpp_get_leaves_list", (DL_FUNC) &_sdcHierarchies_rcpp_get_leaves_list, 1},
     {NULL, NULL, 0}
 };
 
