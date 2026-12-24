@@ -12,7 +12,9 @@ hier_match(tree, nodes = NULL, inputs = "orig")
 
 \item{nodes}{\code{NULL} or a character vector specifying either
 original node names or standardized default codes. If
-\code{NULL}, the information is returned for all nodes.}
+\code{NULL}, the information is returned for all nodes. Duplicated
+entries return the corresponding row once. Bogus nodes carry no
+default code and can only be matched with \code{inputs = "orig"}.}
 
 \item{inputs}{(character) specifies what kind of node names are
 provided in argument \code{nodes}. Allowed choices are:
@@ -29,6 +31,10 @@ a \code{data.table} with the following columns:
 \item `"default": the standardized names
 \item \code{"is_bogus"}: \code{TRUE} if the code is a \code{"bogus"} (duplicated)
 node.
+The default codes are computed on the tree with the bogus codes
+collapsed, the same basis as \code{\link[=hier_convert]{hier_convert()}} with \code{as = "sdc"};
+bogus nodes therefore carry \code{NA} as default code, while
+\code{\link[=hier_codes]{hier_codes()}} numbers them on the uncollapsed tree.
 }
 }
 \description{

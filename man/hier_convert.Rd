@@ -14,8 +14,9 @@ or modified using \code{\link[=hier_add]{hier_add()}}, \code{\link[=hier_delete]
 \itemize{
 \item \code{"df"}: a \code{data.frame} with two columns. The first
 columns contains a string containing as many \code{@} as the level of the
-node in the string (e.g \code{@} corresponds to the overall
-total while \code{@} would be all codes contributing to the total.
+node in the string (the overall total is a single \code{@}; every level
+below it adds one \code{@}, so the codes contributing to the overall
+total carry two).
 The second column contains the names of the levels.
 \item \code{"dt"}: like the \code{df}-version but this result is
 converted to a \code{data.table}
@@ -23,7 +24,9 @@ converted to a \code{data.table}
 \item \code{"json"}: json format suitable e.g. as input for
 the shinyTree package.
 \item \code{"code"}: code required to generate the hierarchy
-\item \code{"sdc"}: a \code{list} which is a suitable input for \code{sdcTable}
+\item \code{"sdc"}: a \code{list} which is a suitable input for \code{sdcTable}; the
+original children of bogus codes are recorded in \code{bogus$bogus_children}
+so that \code{\link[=hier_import]{hier_import()}} reconstructs the hierarchy exactly
 }}
 }
 \description{

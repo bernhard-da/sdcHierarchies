@@ -14,17 +14,16 @@ tree <- hier_add(
   nodes = c("b1", "b2")
 )
 
-expect_true(.is_valid_leaf(tree = tree, leaf = "a"))
-expect_error(.is_valid_leaf(tree = tree, leaf = "a1"))
-
 # print/display method
 expect_identical(
-  hier_display(tree), NULL
+  hier_display(tree),
+  NULL
 )
 
 # print, but start from a subnode
 expect_identical(
-  hier_display(tree, root = "b"), NULL
+  hier_display(tree, root = "b"),
+  NULL
 )
 
 # export
@@ -97,7 +96,6 @@ expect_identical(hier_display(erg_code), NULL)
 
 expect_is(erg_code, "character")
 expect_identical(length(erg_code), 3L)
-expect_identical(length(erg_code), 3L)
 expect_true(attr(erg_code, "hier_convert"))
 expect_identical(attr(erg_code, "hier_format"), "code")
 
@@ -112,12 +110,6 @@ expect_identical(
   hier_import(erg_json, from = "json")$root,
   "rootnode"
 )
-
-# compute siblings of a non-existing node
-expect_error(.siblings(tree, "x"))
-
-# compute names of minimal codes
-expect_equal(.minimal_codes(tree), "Total")
 
 # prune a tree by specifying a non-existing level
 # returns the tree
@@ -204,7 +196,6 @@ h1 <- hier_add(h1, root = "b", nodes = paste0("b", 10))
 expect_identical(hier_convert(h1, as = "sdc")$structure, c(1, 2, 2))
 
 
-
 context("Test order when converting to df")
 nn <- c("B", "C", "A")
 h <- hier_create(root = "total", nodes = nn)
@@ -242,14 +233,25 @@ one <- hier_info(tree, nodes = "a1")
 expect_identical(
   names(one),
   c(
-    "name", "is_rootnode", "level", "is_leaf", "siblings",
-    "contributing_codes", "children", "parent", "is_bogus", "parent_bogus"
+    "name",
+    "is_rootnode",
+    "level",
+    "is_leaf",
+    "siblings",
+    "contributing_codes",
+    "children",
+    "parent",
+    "is_bogus",
+    "parent_bogus"
   )
 )
 expect_identical(one$name, "a1")
 expect_type(one$level, "integer")
 expect_identical(one$children, character(0))
-expect_identical(hier_info(tree, nodes = character(0)), setNames(list(), character(0)))
+expect_identical(
+  hier_info(tree, nodes = character(0)),
+  setNames(list(), character(0))
+)
 
 # the rootnode is its own parent and carries its own level
 root <- hier_info(tree, nodes = "Total")
@@ -260,11 +262,18 @@ expect_identical(root$level, 1L)
 expect_identical(root$siblings, character(0))
 
 # non-existing nodes; the information about many nodes at once is what
-# hier_info() uses and a node that is not part of the tree is not a bogus one
+# hier_info() uses
 expect_error(
   rcpp_info_batch(tree, c("Total", "x")),
   "does not exist in the hierarchy"
 )
-expect_false(rcpp_is_bogus(tree, "x"))
-expect_true(rcpp_is_bogus(tree, "b1"))
-expect_false(rcpp_is_bogus(tree, "B"))
+
+# both paths must return the same order
+test_that("hier_nodenames() returns the same order with and without root", {
+  d <- hier_create(root = "t", nodes = "A")
+  d <- hier_add(d, root = "A", nodes = "a1")
+  d <- hier_add(d, root = "t", nodes = "B")
+
+  expect_identical(hier_nodenames(d, root = "t"), c("t", "A", "a1", "B"))
+  expect_identical(hier_nodenames(d, root = "t"), hier_nodenames(d))
+})

@@ -37,3 +37,20 @@ expect_error(
 h2 <- hier_convert(tree = h, as = "dt")
 hier_match(tree = h, nodes = c("a", "b"), inputs = "orig")
 hier_match(tree = h2, nodes = c("01", "02"), inputs = "default")
+
+# duplicated entries in nodes must not fail
+test_that("hier_match() deduplicates nodes", {
+  expect_identical(
+    hier_match(tree = h, nodes = c("a", "a"), inputs = "orig")$orig,
+    "a"
+  )
+})
+
+# bogus nodes carry no default code
+test_that("hier_match() reaches bogus nodes via inputs = 'orig' only", {
+  bm <- hier_match(tree = h, nodes = "a0", inputs = "orig")
+  expect_true(bm$is_bogus)
+  expect_error(
+    hier_match(tree = h, nodes = "a0", inputs = "default")
+  )
+})

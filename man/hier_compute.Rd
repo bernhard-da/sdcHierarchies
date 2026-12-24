@@ -20,16 +20,18 @@ these levels. In the latter-case, one needs to set argument
 \code{method} to \code{"endpos"}. This argument is ignored in case the
 hierarchy should be created from a named list.}
 
-\item{root}{\code{NULL} or a scalar characer specifying the name
+\item{root}{\code{NULL} or a scalar character specifying the name
 of the overall total in case it is not encoded at the first
-positions of \code{dim}.}
+positions of \code{dim}. For \code{method = "list"}, \code{root} is required and
+must be one of the names of \code{inp}.}
 
 \item{method}{either \code{"len"} (the default) or \code{"endpos"}
 \itemize{
 \item \code{"len"}: the number of characters for each of the levels
 needs to be specified
 \item \code{"endpos"}: the end-positions for each levels need to be fixed
-\item \code{"list"}: the end-positions for each levels need to be fixed
+\item \code{"list"}: \code{inp} is a named list (see the examples); \code{dim_spec}
+is ignored and \code{root} must be one of the names of \code{inp}
 }}
 
 \item{as}{(character) specifies the type of the return object. Possible

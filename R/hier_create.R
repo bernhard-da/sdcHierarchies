@@ -21,18 +21,27 @@
 #' h <- hier_create(root = "tot", nodes = LETTERS[1:5])
 #' hier_display(h)
 hier_create <- function(root = "Total", nodes = NULL) {
+  if (!is_scalar_character(x = root)) {
+    cli::cli_abort("Argument {.arg root} must be a single character string.")
+  }
+  if (anyNA(root)) {
+    cli::cli_abort("Argument {.arg root} must not be {.code NA}.")
+  }
+  if (!is.null(nodes) && anyNA(nodes)) {
+    cli::cli_abort("Argument {.arg nodes} must not contain missing values.")
+  }
   tree <- .init(rootnode = root)
   if (!is.null(nodes)) {
     tree <- .add_nodes(
       tree = tree,
       new = data.table(
         root = root,
-        leaf  = nodes,
+        leaf = nodes,
         level = 2
       )
     )
   }
-  tree <- .add_class(tree)
-  .is_valid(tree)
+  tree <- .add_class(tree = tree)
+  .is_valid(tree = tree)
   tree
 }

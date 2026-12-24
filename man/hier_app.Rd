@@ -4,11 +4,12 @@
 \alias{hier_app}
 \title{Create/Modify hierarchies interactively}
 \usage{
-hier_app(x = hier_create(), ...)
+hier_app(x = NULL, ...)
 }
 \arguments{
-\item{x}{a character vector containing nested levels or
-an object generated with \code{\link[=hier_create]{hier_create()}}}
+\item{x}{\code{NULL} (the default), a character vector containing nested
+levels or an object generated with \code{\link[=hier_create]{hier_create()}}. Without \code{x}, the
+app starts with an empty hierarchy (see Details).}
 
 \item{...}{arguments (e.g \code{host}) that are passed
 through \code{\link[shiny:runApp]{shiny::runApp()}} when
@@ -26,18 +27,28 @@ hierarchy can be interactively built. Once this has been done,
 it is possible to modify and export the resulting hierarchy.
 }
 \details{
-Another option is to supply an already existing hierarchy object.
-In this case, it is possible to modify the existing object in
-the app.
+\code{x} is optional. It accepts a character vector of codes, which the
+app turns into a hierarchy with \code{\link[=hier_compute]{hier_compute()}} in the create view,
+or an already existing hierarchy object, which can be modified in
+the app. Without \code{x}, the app starts with an empty hierarchy and the
+tree is built by hand in the modify view. Two buttons reset the app:
+"Reset hierarchy" (modify view) drops the hierarchy but keeps the
+codes given at startup, so a hierarchy can be computed anew; "Start
+over" drops the codes as well and starts with an empty hierarchy, so
+a tree can be built from scratch.
 }
 \examples{
 \dontrun{
-# start with an empty hierarchy
+# start with an empty hierarchy and build the tree by hand
 res <- hier_app()
 
 # start with a character vector that is used to
 build the hierarchy
 codes <- c("11", "12", "21", "22", "23", "31", "32")
 res <- hier_app(codes); print(res)
+
+# modify an existing hierarchy
+h <- hier_create(root = "Total", nodes = c("a", "b", "c"))
+res <- hier_app(x = h); print(res)
 }
 }

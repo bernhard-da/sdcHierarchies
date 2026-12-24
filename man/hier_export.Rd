@@ -4,7 +4,7 @@
 \alias{hier_export}
 \title{Export a hierarchy into a file}
 \usage{
-hier_export(tree, as = "df", path, verbose = FALSE)
+hier_export(tree, as = "df", path, verbose = FALSE, embed_root = FALSE)
 }
 \arguments{
 \item{tree}{a (nested) hierarchy created using \code{\link[=hier_create]{hier_create()}}
@@ -14,8 +14,9 @@ or modified using \code{\link[=hier_add]{hier_add()}}, \code{\link[=hier_delete]
 \itemize{
 \item \code{"df"}: a \code{data.frame} with two columns. The first
 columns contains a string containing as many \code{@} as the level of the
-node in the string (e.g \code{@} corresponds to the overall
-total while \code{@} would be all codes contributing to the total.
+node in the string (the overall total is a single \code{@}; every level
+below it adds one \code{@}, so the codes contributing to the overall
+total carry two).
 The second column contains the names of the levels.
 \item \code{"dt"}: like the \code{df}-version but this result is
 converted to a \code{data.table}
@@ -23,13 +24,29 @@ converted to a \code{data.table}
 \item \code{"json"}: json format suitable e.g. as input for
 the shinyTree package.
 \item \code{"code"}: code required to generate the hierarchy
-\item \code{"sdc"}: a \code{list} which is a suitable input for \code{sdcTable}
+\item \code{"sdc"}: a \code{list} which is a suitable input for \code{sdcTable}; the
+original children of bogus codes are recorded in \code{bogus$bogus_children}
+so that \code{\link[=hier_import]{hier_import()}} reconstructs the hierarchy exactly
 }}
 
 \item{path}{(character) relative or absolute path where results should
-be written to}
+be written to; an existing file is \strong{not} overwritten, the function
+aborts instead}
 
-\item{verbose}{(logical) additional results}
+\item{verbose}{(logical) if \code{TRUE}, prints the path the output was
+written to}
+
+\item{embed_root}{(logical) only for \code{as = "json"}: if \code{TRUE}, the
+file contains a wrapper object \verb{\{"root": ..., "nodes": [...]\}} so
+that \code{\link[=hier_import]{hier_import()}} keeps the root name when reading the file back;
+if \code{FALSE} (the default), the bare shinyTree array is written and the
+root must be passed as \code{root} when importing.}
+}
+\value{
+the converted hierarchy invisibly, as created by
+\code{\link[=hier_convert]{hier_convert()}} with the same argument \code{as}; the file on disk
+contains this object (for \code{as = "json"} with \code{embed_root = TRUE},
+the wrapper described above).
 }
 \description{
 This function allows to write nested hierarchies into files
@@ -44,4 +61,10 @@ hier_display(h)
 
 # export as input for tauArgus
 hier_export(h, as = "argus", path = file.path(tempdir(), "h.hrc"))
+
+# plain json exports lose the root name: pass it back explicitly
+# on import, or embed it with embed_root = TRUE
+p <- file.path(tempdir(), "h.json")
+hier_export(h, as = "json", path = p, embed_root = TRUE)
+hier_import(paste(readLines(p), collapse = "\n"), from = "json")
 }

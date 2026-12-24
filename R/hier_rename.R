@@ -17,41 +17,49 @@
 #' h <- hier_rename(h, nodes = c("a1" = "x1", "A" = "X"))
 #' hier_display(h)
 hier_rename <- function(tree, nodes) {
-  .is_valid(tree)
-  stopifnot(is.character(nodes))
-  stopifnot(is_named(nodes))
+  .is_valid(tree = tree)
+  if (!is.character(nodes)) {
+    cli::cli_abort("Argument {.arg nodes} must be a named character vector.")
+  }
+  if (!is_named(x = nodes)) {
+    cli::cli_abort(
+      "Argument {.arg nodes} must be named: the names are the old, the values the new node names."
+    )
+  }
+  # anyNA() also covers missing names of the vector
+  if (anyNA(nodes)) {
+    cli::cli_abort("Argument {.arg nodes} must not contain missing values.")
+  }
 
   old <- names(nodes)
   new <- as.character(nodes)
 
   if (any(duplicated(new))) {
-    e <- c(
-      "duplicated values for new leaf names",
-      "are not allowed!"
+    cli::cli_abort(
+      "duplicated values for new leaf names are not allowed!"
     )
-    stop(paste(e, collapse = " "), call. = FALSE)
   }
 
-  if (sum(new %in% .all_nodes(tree)) > 0) {
-    e <- c(
-      "It is not possible to rename nodes to names that already",
-      "exist in the tree."
+  if (sum(new %in% .all_nodes(tree = tree)) > 0) {
+    cli::cli_abort(
+      "It is not possible to rename nodes to names that already exist in the tree: {.val {new[new %in% .all_nodes(tree)]}}."
     )
-    stop(paste(e, collapse = " "), call. = FALSE)
   }
 
   ex <- sapply(old, function(x) {
     .exists(tree = tree, leaf = x)
   })
   if (!all(ex)) {
-    stop("Some nodes you want to rename do not exist!\n", call. = FALSE)
+    cli::cli_abort(
+      "Some nodes you want to rename do not exist: {.val {old[!ex]}}."
+    )
   }
 
   for (i in seq_along(old)) {
     tree$root[tree$root == old[i]] <- new[i]
     tree$leaf[tree$leaf == old[i]] <- new[i]
   }
-  tree <- .add_class(tree)
-  .is_valid(tree)
+  tree <- .add_class(tree = tree)
+  .is_valid(tree = tree)
   tree
 }

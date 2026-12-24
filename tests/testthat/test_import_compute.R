@@ -237,6 +237,24 @@ d_json <- hier_import(out_json, from = "json")
 expect_equal(attr(out_json, "hier_format"), "json")
 expect_equal(attr(out_json, "hier_convert"), TRUE)
 
+# embed_root = TRUE writes a wrapper object
+p_json <- tempfile()
+hier_export(tree = d, as = "json", path = p_json)
+json_file <- paste(readLines(p_json, warn = FALSE), collapse = "\n")
+expect_false(grepl("^\\s*\\{", json_file))
+d_json_file <- hier_import(json_file, from = "json")
+expect_identical(d_json_file$root[1], "rootnode")
+
+p_json2 <- tempfile()
+hier_export(tree = d, as = "json", path = p_json2, embed_root = TRUE)
+json_file2 <- paste(readLines(p_json2, warn = FALSE), collapse = "\n")
+expect_true(grepl("^\\s*\\{", json_file2))
+d_json_file2 <- hier_import(json_file2, from = "json")
+expect_equal(d_json_file2, d_json)
+# an explicit root = still wins over the embedded one
+d_json_file3 <- hier_import(json_file2, from = "json", root = "Ander")
+expect_identical(d_json_file3$leaf[1], "Ander")
+
 out_argus <- hier_export(tree = d, as = "argus", path = tempfile())
 d_argus <- hier_import(out_argus, from = "argus")
 expect_equal(attr(out_argus, "hier_format"), "argus")
@@ -256,3 +274,47 @@ expect_equal(d_df, d_json)
 expect_equal(d_json, d_argus)
 expect_equal(d_argus, d_code)
 expect_equal(d_code, d_sdc)
+
+test_that("sdc round trip reconstructs bogus subtrees", {
+  core <- function(x) {
+    d <- data.frame(root = x$root, leaf = x$leaf, level = x$level)
+    d <- d[order(d$root, d$leaf), , drop = FALSE]
+    rownames(d) <- NULL
+    d
+  }
+  h <- hier_create(root = "R", nodes = c("m", "n16", "J"))
+  h <- hier_add(h, root = "m", nodes = "p")
+  h <- hier_add(h, root = "p", nodes = c("P", "K"))
+  h <- hier_add(h, root = "P", nodes = c("n12", "n"))
+  s <- hier_convert(h, as = "sdc")
+  # bogus info is recorded additively; existing fields keep their shape
+  expect_identical(s$bogus$bogus_codes, "p")
+  expect_identical(s$bogus$bogus_parents, "m")
+  expect_identical(s$bogus$bogus_children, list(p = c("P", "K")))
+  rt <- hier_import(s, from = "sdc")
+  expect_equal(core(rt), core(h))
+
+  # nested bogus chains reconstruct as well
+  h2 <- hier_create(root = "R", nodes = c("m", "n16", "J"))
+  h2 <- hier_add(h2, root = "m", nodes = "p")
+  h2 <- hier_add(h2, root = "p", nodes = "q")
+  h2 <- hier_add(h2, root = "q", nodes = "X")
+  h2 <- hier_add(h2, root = "X", nodes = c("Y", "Z"))
+  expect_equal(
+    core(hier_import(hier_convert(h2, as = "sdc"), from = "sdc")),
+    core(h2)
+  )
+})
+
+test_that("sdc imports without bogus_children keep the legacy behaviour", {
+  h <- hier_create(root = "R", nodes = c("m", "n16", "J"))
+  h <- hier_add(h, root = "m", nodes = "p")
+  h <- hier_add(h, root = "p", nodes = c("P", "K"))
+  s <- hier_convert(h, as = "sdc")
+  s$bogus$bogus_children <- NULL
+  rt <- hier_import(s, from = "sdc")
+  # hybrid: p re-appears childless under m
+  expect_identical(nrow(rt), nrow(h))
+  expect_identical(rt$root[rt$leaf == "p"], "m")
+  expect_identical(rt$root[rt$leaf == "P"], "m")
+})

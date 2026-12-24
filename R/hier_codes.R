@@ -5,7 +5,12 @@
 #' @inheritParams hier_add
 #'
 #' @return a named character vector with names being the node-names and the
-#' values the standardized codes
+#' values the standardized codes. The codes are computed on the tree as
+#' given: bogus codes keep a code of their own, and the rootnode is
+#' numbered as any other node. [hier_match()] and
+#' [hier_convert()] with `as = "sdc"` number the tree with the bogus
+#' codes collapsed instead, so the same node can carry different
+#' standardized codes in the two views.
 #' @export
 #' @md
 #' @examples
@@ -13,9 +18,9 @@
 #' h <- hier_add(h, root = "A", nodes = c("a1", "a5"))
 #' hier_codes(h)
 hier_codes <- function(tree) {
-  .is_valid(tree)
+  .is_valid(tree = tree)
 
-  req_digits <- .required_digits(tree)
+  req_digits <- .required_digits(tree = tree)
   leaf <- tree$leaf
   root <- tree$root
   level <- tree$level
@@ -42,7 +47,8 @@ hier_codes <- function(tree) {
       nr <- data.table::rowid(root[ind])
       own <- codes[parent[ind]]
       substr(own, starts[[lev]], ends[[lev]]) <- sprintf(
-        paste0("%0", req_digits[[lev]], "d"), nr
+        glue::glue("%0{req_digits[[lev]]}d"),
+        nr
       )
       codes[ind] <- own
     }
@@ -50,7 +56,7 @@ hier_codes <- function(tree) {
 
   # the codes are sorted by their bytes, as data.table sorts them
   out <- data.table::data.table(leaf = leaf, codes_default = codes)
-  data.table::setorderv(out, "codes_default")
+  data.table::setorderv(x = out, cols = "codes_default")
   codes <- out$codes_default
   names(codes) <- out$leaf
   return(codes)

@@ -1,113 +1,213 @@
 shinyServer(function(input, output, session) {
-  data <- shiny::reactiveVal(dim)
-  json <- shiny::reactiveVal(NULL)
-  json_prev <- shiny::reactiveVal(NULL)
-  code_import <- shiny::reactiveVal(NULL)
-  code_modify <- shiny::reactiveVal(NULL)
-  modify_mode <- shiny::reactiveVal(FALSE)
+  # session state
+  data <- shiny::reactiveVal(value = dim)
+  json <- shiny::reactiveVal(value = NULL)
+  json_prev <- shiny::reactiveVal(value = NULL)
+  code_import <- shiny::reactiveVal(value = NULL)
+  code_modify <- shiny::reactiveVal(value = NULL)
+  modify_mode <- shiny::reactiveVal(value = FALSE)
 
-  for (file in list.files("controllers")) {
-    source(file.path("controllers", file), local = TRUE)
-  }
+  # do we have a tree with root-node only?
+  is_empty_tree <- shiny::reactive({
+    js <- json()
+    # compare the string itself; hier_convert() attaches attributes
+    !is.null(js) && identical(as.character(js), "[]")
+  })
 
+  hierarchy <- shiny::reactive({
+    js <- json()
+    if (is.null(js)) {
+      return(NULL)
+    }
+    sdcHierarchies::hier_import(inp = js, from = "json")
+  })
+
+  overall_level_name <- shiny::reactive({
+    attributes(json())$totlev
+  })
+
+  all_nodes <- shiny::reactive({
+    dd <- hierarchy()
+    if (is.null(dd)) {
+      return("")
+    }
+    sdcHierarchies::hier_nodenames(tree = dd)
+  })
+
+  # the nodes that can be deleted: everything but the root
+  deletable <- shiny::reactive({
+    setdiff(all_nodes(), overall_level_name())
+  })
+
+  # the sidebar action picked by the user ("add", "delete", ...)
+  what <- shiny::reactive(x = input$what)
+
+  # maximum number of dimensions for a given hierarchy
+  max_nchar <- shiny::reactive({
+    if (length(data()) == 0) {
+      return(1)
+    }
+    max(nchar(data()))
+  })
+
+  # the raw values of the level fields (NULL or NA when empty)
+  pos_vals <- shiny::reactive({
+    lapply(seq_len(max_nchar()), function(i) input[[glue::glue("pos{i}")]])
+  })
+
+  # the spec is the prefix up to the first empty field
+  specs <- shiny::reactive({
+    if (modify_mode()) {
+      return(NULL)
+    }
+    vals <- pos_vals()
+    k <- sdcHierarchies:::.app_filled(vals = vals)
+    if (k == 0) {
+      return(NULL)
+    }
+    unlist(vals[seq_len(k)])
+  })
+
+  # initial view
   if (is.null(js)) {
-    shinyjs::show("sidebar_create")
+    shinyjs::show(id = "sidebar_create")
     modify_mode(FALSE)
   } else {
     json(js)
-    shinyjs::show("sidebar_modify")
+    shinyjs::show(id = "sidebar_modify")
     modify_mode(TRUE)
   }
 
-  output$spec <- renderUI({
-    if (!modify_mode()) {
-      req(input$nr_levels)
-      req(input$method)
+  # shared state for the modules
+  # one object for all modules: the state holders (codes, json, ...) are
+  # reactive handles; st$json() reads, st$json(value) writes
+  # the derived views (tree, nodes, ...) are read-only reactives, and
+  # on_change() records an undo step and updates json()
+  on_change <- function(new_json) {
+    json_prev(json())
+    json(new_json)
+  }
 
-      labs <- function(nr, method) {
-        if (method == "len") {
-          return(paste("# digits for level", 1:nr))
-        }
-        if (method == "endpos") {
-          return(paste("Endposition for level", 1:nr))
-        }
+  state <- shiny::reactive({
+    list(
+      codes = data,
+      json = json,
+      prev = json_prev,
+      modify_mode = modify_mode,
+      code_import = code_import,
+      code_modify = code_modify,
+      what = what,
+      # derived
+      tree = hierarchy,
+      root = overall_level_name,
+      nodes = all_nodes,
+      deletable = deletable,
+      is_empty = is_empty_tree,
+      specs = specs,
+      max_nchar = max_nchar,
+      pos_vals = pos_vals,
+      # actions
+      on_change = on_change
+    )
+  })
+
+  # modules
+  mod_add(id = "add", state = state)
+  mod_delete(id = "delete", state = state)
+  mod_rename(id = "rename", state = state)
+  # mod_tree is a singleton widget; mod_info owns the "Output" pane
+  mod_tree(input = input, output = output, session = session, state = state)
+  mod_info(input = input, output = output, session = session, state = state)
+  mod_create(input = input, output = output, session = session, state = state)
+  mod_code(input = input, output = output, session = session, state = state)
+  mod_export(input = input, output = output, session = session, state = state)
+
+  # page_navbar() has no server API for tab visibility; toggle the DOM
+  set_tab_visibility <- function(tab, visible) {
+    shinyjs::runjs(
+      code = sprintf(
+        "{
+         var a = document.querySelector(
+           '.navbar .nav-link[data-value=\"%s\"]'
+         );
+         if (a) {
+           var show = %s;
+           if (!show && a.parentElement.classList.contains('active')) {
+             document.querySelector(
+               '.navbar .nav-link[data-value=\"Hierarchy\"]'
+             ).click();
+           }
+           a.parentElement.style.display = show ? '' : 'none';
+           var pane = document.querySelector(a.getAttribute('href'));
+           if (pane) {
+             pane.style.display = show ? '' : 'none';
+           }
+         }
+       }",
+        tab,
+        tolower(as.character(visible))
+      )
+    )
+  }
+
+  shiny::observe({
+    # the Code and Export tabs need a tree; the root-only tree is ok
+    has_tree <- !is.null(json())
+    set_tab_visibility(tab = "Code", visible = has_tree)
+    set_tab_visibility(tab = "Export", visible = has_tree)
+
+    # "Reset hierarchy" needs a hierarchy and codes to keep
+    if (!is.null(json())) {
+      if (!start_with_hier && length(data()) > 0) {
+        shinyjs::show(id = "btn_reset")
+      } else {
+        shinyjs::hide(id = "btn_reset")
       }
-      vals <- function(nr, method) {
-        if (method == "len") {
-          return(rep(1, nr))
-        }
-        if (method == "endpos") {
-          return(1:nr)
-        }
-      }
-      ll <- labs(nr = input$nr_levels, method = input$method)
-      vv <- vals(nr = input$nr_levels, method = input$method)
-
-      nr_cols <- 2
-      nr_rows <- ceiling(input$nr_levels / nr_cols)
-      nr_cells <- nr_cols * nr_rows
-
-      res <- lapply(1:input$nr_levels, function(i) {
-        numericInput(inputId = paste0("pos", i), label = ll[i],
-          min = 1, max = max_nchar(), value = vv[i], step = 1)
-      })
-
-      if (length(res) < nr_cells) {
-        for (i in (length(res) + 1):nr_cells) {
-          res[[i]] <- ""
-        }
-      }
-
-      out <- NULL
-      counter <- 1
-      for (i in 1:nr_rows) {
-        out <- list(out,
-          fluidRow(
-            column(6, align = "center", res[[counter]]),
-            column(6, align = "center", res[[counter + 1]])
-          ))
-        counter <- counter + nr_cols
-      }
-      out
     }
   })
 
-  # outputs create
-  output$original_dim <- renderPrint({
-    print(data.frame(code = data()), row.names = FALSE)
-  })
-
-  # the generated hierarchy
-  output$generated_dim <- renderPrint({
-    cur_hier <- hierarchy()
-    if (!is.null(cur_hier)) {
-      print(cur_hier)
+  shiny::observe({
+    if (modify_mode()) {
+      shinyjs::show(id = "sidebar_modify")
+      shinyjs::show(id = "div_modify")
+      shinyjs::hide(id = "sidebar_create")
+      shinyjs::hide(id = "div_create")
+    } else {
+      shinyjs::show(id = "sidebar_create")
+      shinyjs::show(id = "div_create")
+      shinyjs::hide(id = "sidebar_modify")
+      shinyjs::hide(id = "div_modify")
     }
   })
 
-  # common outputs
-  output$required_code <- renderPrint({
-    cat(code_complete(), sep = "\n")
-  })
-
-  ## outputs modify tree
-  output$mytree <- renderEmptyTree()
-
-  # print the tree
-  output$treeprint <- renderPrint({
-    js <- json()
-    if (!is.null(js)) {
-      root <- overall_level_name()
-      if (root == "") {
-        root <- "Total"
-      }
-      h <- hier_import(inp = js, root = root)
-      hier_display(h)
+  # the divider goes with the reset buttons in a fully empty state
+  shiny::observe({
+    codes <- !start_with_hier && length(data()) > 0
+    tree <- !is.null(json()) && !is_empty_tree()
+    if (codes || tree) {
+      shinyjs::show(id = "sep_create")
+    } else {
+      shinyjs::hide(id = "sep_create")
+    }
+    if (codes || tree || !is.null(json_prev())) {
+      shinyjs::show(id = "sep_modify")
+    } else {
+      shinyjs::hide(id = "sep_modify")
     }
   })
 
-  # export button
-  observeEvent(input$btn_export, {
-    stopApp(hierarchy())
+  # the undo button is only shown while there is an action to undo
+  shiny::observe({
+    if (!is.null(json_prev())) {
+      shinyjs::show(id = "btn_undo")
+    } else {
+      shinyjs::hide(id = "btn_undo")
+    }
+  })
+
+  shiny::observeEvent(eventExpr = input$btn_undo, {
+    js_prev <- json_prev()
+    json_prev(NULL)
+    json(js_prev)
   })
 })

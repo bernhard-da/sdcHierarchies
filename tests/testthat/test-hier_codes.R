@@ -83,4 +83,3 @@ expect_identical(
   as.character(cc),
   c("000", "010", "020", "021", "022", "023", "030")
 )
-

@@ -232,7 +232,7 @@ h2 <- hier_add(h2, root = "d", node = "d1")
 hier_display(h2)
 ```
 
-When calling `hier_grid()`, setting `add_dups = FALSE` automatically prunes these redundant parent nodes (like `A`, `a1`, `b`, and `d`). They are replaced by their most granular descendants (e.g., `aa1`, `b1`, and `d1`), ensuring the resulting grid aligns with the granularity of the raw microdata.
+When calling `hier_grid()`, setting `add_dups = FALSE` removes these redundant codes. By default (`drop = "bogus"`), the bogus codes themselves are removed: the single children `a1` and `aa1` in `h1`, and `b1` and `d1` in `h2`. Their parents (`A`, `b`, and `d`) remain in the grid and cover the same data, consistent with `hier_info()` and `hier_convert(as = "sdc")`. The default codes, the levels and the `cell_id` are computed on the tree without the removed codes, so that they match the codes of `hier_convert(as = "sdc")` as well. Setting `drop = "parents"` removes the parent nodes instead: they are replaced by their most granular descendants (e.g., `aa1`, `b1`, and `d1`), ensuring the resulting grid aligns with the granularity of the raw microdata; its default codes, levels and `cell_id` are computed on the full tree. With `add_contributing_cells = TRUE`, a code that stands in for removed codes carries the `leaf_id` of the leaf it stands in for, so that every id in `contributing_leaf_ids` also appears in the `leaf_id` column.
 
 ```{r}
 # cell_id is a unique string created by concatenating default codes

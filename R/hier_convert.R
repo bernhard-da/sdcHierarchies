@@ -7,8 +7,9 @@
 #' @param as (character) specifying the export format. Possible choices are:
 #' - `"df"`: a `data.frame` with two columns. The first
 #' columns contains a string containing as many `@` as the level of the
-#' node in the string (e.g `@` corresponds to the overall
-#' total while `@@` would be all codes contributing to the total.
+#' node in the string (the overall total is a single `@`; every level
+#' below it adds one `@`, so the codes contributing to the overall
+#' total carry two).
 #' The second column contains the names of the levels.
 #' - `"dt"`: like the `df`-version but this result is
 #' converted to a `data.table`
@@ -16,7 +17,9 @@
 #' - `"json"`: json format suitable e.g. as input for
 #' the shinyTree package.
 #' - `"code"`: code required to generate the hierarchy
-#' - `"sdc"`: a `list` which is a suitable input for `sdcTable`
+#' - `"sdc"`: a `list` which is a suitable input for `sdcTable`; the
+#' original children of bogus codes are recorded in `bogus$bogus_children`
+#' so that [hier_import()] reconstructs the hierarchy exactly
 #' @md
 #' @export
 #' @examples
@@ -31,25 +34,26 @@
 #'
 #' # data.frame
 #' hier_convert(h, as = "df")
-hier_convert <- function(tree, as="df") {
+hier_convert <- function(tree, as = "df") {
   # returns a quoted vector of input codes
   .qvec <- function(codes) {
     q <- shQuote(codes)
     if (length(codes) == 1) {
       return(q)
     }
-    x <- paste(q, collapse = ", ")
-    paste0("c(", x, ")")
+    glue::glue("c({glue::glue_collapse(q, sep = ', ')})")
   }
 
   # to data.frame
   .to_df <- function(tree, dt = TRUE) {
     leaf <- root <- NULL
-    stopifnot(inherits(tree, "sdc_hierarchy"))
+    if (!inherits(tree, "sdc_hierarchy")) {
+      cli::cli_abort("Argument {.arg tree} must be a hierarchy object.")
+    }
 
     convert_to_dt <- dt
 
-    curnode <- .rootnode(tree)
+    curnode <- .rootnode(tree = tree)
     dt <- data.table(level = 1, name = curnode)
     pool <- setdiff(tree$leaf, curnode)
     finished <- length(pool) == 0
@@ -81,7 +85,13 @@ hier_convert <- function(tree, as="df") {
         curnode <- tree[leaf == pool[1], root]
       }
     }
-    dt$level <- sapply(1:nrow(dt), function(x) paste(rep("@", dt$level[x]), collapse = ""))
+    dt$level <- vapply(
+      seq_len(nrow(dt)),
+      function(x) {
+        strrep("@", dt$level[x])
+      },
+      character(1)
+    )
     if (isFALSE(convert_to_dt)) {
       dt <- as.data.frame(dt)
     }
@@ -90,86 +100,97 @@ hier_convert <- function(tree, as="df") {
 
   # node to json
   .to_json <- function(tree) {
-    .write_js_row <- function(id,
-                              parent,
-                              text,
-                              opened = TRUE,
-                              disabled = FALSE,
-                              selected = FALSE) {
-      stopifnot(is_scalar_character(id))
-      stopifnot(is_scalar_character(parent))
-      stopifnot(is_scalar_character(text))
-      op <- ifelse(opened == TRUE, "true", "false")
-      dis <- ifelse(disabled == TRUE, "true", "false")
-      sel <- ifelse(selected == TRUE, "true", "false")
-      js <- paste0(
-        "{",
-        dQuote("id"), ":", dQuote(id), ",",
-        dQuote("parent"), ":", dQuote(parent), ",",
-        dQuote("text"), ":", dQuote(text), ",",
-        dQuote("state"), ":{",
-        dQuote("opened"), ":", op, ",",
-        dQuote("disabled"), ":", dis, ",",
-        dQuote("selected"), ":", sel, "}}"
+    .write_js_row <- function(
+      id,
+      parent,
+      text,
+      opened = TRUE,
+      disabled = FALSE,
+      selected = FALSE
+    ) {
+      if (!is_scalar_character(x = id)) {
+        cli::cli_abort("Argument {.arg id} must be a single character string.")
+      }
+      if (!is_scalar_character(x = parent)) {
+        cli::cli_abort(
+          "Argument {.arg parent} must be a single character string."
+        )
+      }
+      if (!is_scalar_character(x = text)) {
+        cli::cli_abort(
+          "Argument {.arg text} must be a single character string."
+        )
+      }
+      # toJSON() escapes quotes, backslashes and control characters;
+      # assembling a nested list is faster than a per-row string template
+      toJSON(
+        x = list(
+          id = id,
+          parent = parent,
+          text = text,
+          state = list(
+            opened = opened,
+            disabled = disabled,
+            selected = selected
+          )
+        ),
+        auto_unbox = TRUE
       )
-      js
     }
 
-
     # new
-    rootnode <- .rootnode(tree)
+    rootnode <- .rootnode(tree = tree)
     if (nrow(tree) == 1) {
-      js <- paste0("[]")
+      js <- "[]"
       attr(js, "totlev") <- rootnode
       return(js)
     }
     tree <- as.data.frame(tree)
-    tree <- tree[-1, ]
+    # the root row is not an edge; select it by content
+    tree <- tree[tree$root != tree$leaf, ]
 
     ind <- tree$root == rootnode
     tree$root[ind] <- "#"
 
-    js <- "["
+    rows <- character(0)
     while (nrow(tree) > 0) {
       parent <- tree$root[1]
       ind <- which(tree$root == parent)
       codes <- tree$leaf[ind]
 
       for (code in codes) {
-        js <- paste0(
-          js,
+        rows <- c(
+          rows,
           .write_js_row(
             id = code,
             parent = parent,
             text = code
-          ),
-          ","
+          )
         )
       }
       tree <- tree[-c(ind), ]
     }
-    js <- paste0(js, "]")
-    js <- sub(",\\]", "\\]", js)
+    js <- as.character(glue::glue("[{glue::glue_collapse(rows, sep = ',')}]"))
     attr(js, "totlev") <- rootnode
     return(js)
   }
 
   # node to code
   .to_code <- function(tree) {
-    node_names <- .all_nodes(tree)
+    node_names <- .all_nodes(tree = tree)
     all_names <- node_names
     code <- "library(sdcHierarchies)"
 
-    root <- .rootnode(tree)
+    root <- .rootnode(tree = tree)
     t <- shQuote(root)
-    code_tot <- paste0("tree <- hier_create(root = ", t)
+    code_tot <- glue::glue("tree <- hier_create(root = {t}")
 
-    childs <- .children(tree, root)
+    childs <- .children(tree = tree, leaf = root)
     if (length(childs) > 0) {
-      code_tot <- paste0(code_tot, ", nodes = ", .qvec(childs), ")")
+      code_tot <- glue::glue("{code_tot}, nodes = {.qvec(childs)})")
       all_names <- setdiff(all_names, c(root, childs))
     } else {
-      code_tot <- paste0(code_tot, ")")
+      code_tot <- glue::glue("{code_tot})")
       all_names <- setdiff(all_names, root)
     }
     code <- c(code, code_tot)
@@ -178,20 +199,21 @@ hier_convert <- function(tree, as="df") {
       # the information about all nodes is computed once, the loop below only
       # works on that result
       all_info <- hier_info(tree = tree, nodes = node_names)
+      s1 <- character(0)
+      s2 <- character(0)
       while (length(all_names) > 0) {
         lev <- all_names[1]
         info <- all_info[[match(lev, node_names)]]
         nn <- setdiff(c(lev, info$siblings), NA)
         all_names <- setdiff(all_names, nn)
 
-        s1 <- .qvec(info$parent)
-        s2 <- .qvec(nn)
-        s3 <- paste0(
-          "tree <- hier_add(tree = tree, root = ",
-          s1, ", nodes = ", s2, ")"
-        )
-        code <- c(code, s3)
+        s1 <- c(s1, .qvec(codes = info$parent))
+        s2 <- c(s2, .qvec(codes = nn))
       }
+      code <- c(
+        code,
+        glue::glue("tree <- hier_add(tree = tree, root = {s1}, nodes = {s2})")
+      )
     }
     code <- c(code, "print(tree)")
     return(code)
@@ -199,20 +221,20 @@ hier_convert <- function(tree, as="df") {
 
   # node to argus
   .to_argus <- function(tree) {
-    dforig <- df <- hier_convert(tree, as = "df")
+    dforig <- df <- hier_convert(tree = tree, as = "df")
     df <- df[-1, ]
     df$level <- substr(df$level, 3, nchar(df$level))
-    sout <-  df$name
-    ind_levs <-  df$level != ""
+    sout <- df$name
+    ind_levs <- df$level != ""
 
     if (sum(ind_levs) > 0) {
       m1 <- max(nchar(df$level[ind_levs]))
-      slev <- sprintf(paste0("%-", m1, "s"), df$level[ind_levs])
+      slev <- sprintf(glue::glue("%-{m1}s"), df$level[ind_levs])
 
       m2 <- max(nchar(df$name[ind_levs]))
-      sname <- sprintf(paste0("%", m2, "s"), df$name[ind_levs])
+      sname <- sprintf(glue::glue("%{m2}s"), df$name[ind_levs])
 
-      sout[ind_levs] <- paste(slev, sname)
+      sout[ind_levs] <- as.character(glue::glue("{slev} {sname}"))
     }
 
     attr(dforig, "sout") <- sout
@@ -221,35 +243,34 @@ hier_convert <- function(tree, as="df") {
 
   # to list-format suitable for sdcTable(2)
   .to_sdc <- function(tree) {
-    all_info <- hier_info(tree, nodes = NULL)
+    ctx <- .bogus_context(tree = tree)
+    all_info <- ctx$info
 
     ## compute and remove bogus-codes
-    bogus_codes <- .bogus_codes(tree)
-
-    if (length(bogus_codes$bogus) > 0) {
+    if (length(ctx$bogus) > 0) {
       bogus <- list(
-        bogus_codes = bogus_codes$bogus,
-        bogus_parents = as.character(sapply(bogus_codes$bogus, function(x) all_info[[x]]$parent))
+        bogus_codes = ctx$bogus,
+        bogus_parents = ctx$parents,
+        # original children of each bogus code, for .from_sdc()
+        # reconstruction
+        bogus_children = ctx$children
       )
 
-      # remove these codes from the hierarchy
-      for (i in length(bogus$bogus_codes):1) {
-        b_up <- bogus$bogus_parents[i]
-        b_code <- bogus$bogus_codes[i]
-        ind <- !(tree$root == b_up & tree$leaf == b_code)
-        tree <- tree[ind]
-      }
+      # remove the bogus codes and re-attach their children to the
+      # nearest remaining ancestor
+      tree <- .drop_bogus(tree = tree, info = all_info, bogus = ctx$bogus)
       # compute information about nodes again after dups have been removed
-      all_info <- hier_info(tree, nodes = NULL)
+      all_info <- hier_info(tree = tree, nodes = NULL)
     } else {
       bogus <- list(
         bogus_codes = NULL,
-        bogus_parents = NULL
+        bogus_parents = NULL,
+        bogus_children = NULL
       )
     }
 
     # required digits for each level
-    req_digits <- .required_digits(tree)
+    req_digits <- .required_digits(tree = tree)
 
     # compute codes_default
     codes_default <- hier_codes(tree = tree)
@@ -257,11 +278,13 @@ hier_convert <- function(tree, as="df") {
     ## which nodes are minimal (eg. no subtotals)
     ## these are those that are leaves in the tree
     codes_minimal <- .is_minimal_code(tree = tree)
-    codes_minimal <- codes_minimal[match(names(codes_default), names(codes_minimal))]
-
+    codes_minimal <- codes_minimal[match(
+      names(codes_default),
+      names(codes_minimal)
+    )]
 
     # levels
-    levels <- .levels(tree)
+    levels <- .levels(tree = tree)
     levels <- levels[match(names(codes_default), names(levels))]
 
     ## in sdcHierarchies, we do not add artificial categories
@@ -269,7 +292,7 @@ hier_convert <- function(tree, as="df") {
     ## this is a difference to sdcTable (old version)
 
     ## compute all dimensions (additivity!)
-    sub_totals <- .subtotals(tree)
+    sub_totals <- .subtotals(tree = tree)
     dims <- list()
 
     # only the case if we do not have a root-only tree
@@ -296,9 +319,15 @@ hier_convert <- function(tree, as="df") {
     out
   }
 
-  stopifnot(is_scalar_character(as))
-  stopifnot(as %in% c("df", "dt", "json", "argus", "code", "sdc"))
-  .is_valid(tree)
+  if (!is_scalar_character(x = as)) {
+    cli::cli_abort("Argument {.arg as} must be a single character string.")
+  }
+  if (!(as %in% c("df", "dt", "json", "argus", "code", "sdc"))) {
+    cli::cli_abort(
+      'Argument {.arg as} must be one of {.val df}, {.val dt}, {.val json}, {.val argus}, {.val code} or {.val sdc}.'
+    )
+  }
+  .is_valid(tree = tree)
 
   if (as %in% c("df", "dt")) {
     res <- .to_df(
@@ -310,16 +339,16 @@ hier_convert <- function(tree, as="df") {
     #  tree <- .sort(tree)
     #}
     if (as == "json") {
-      res <- .to_json(tree)
+      res <- .to_json(tree = tree)
     }
     if (as == "code") {
-      res <- .to_code(tree)
+      res <- .to_code(tree = tree)
     }
     if (as == "argus") {
-      res <- .to_argus(tree)
+      res <- .to_argus(tree = tree)
     }
     if (as == "sdc") {
-      res <- .to_sdc(tree)
+      res <- .to_sdc(tree = tree)
     }
   }
   attr(res, "hier_convert") <- TRUE

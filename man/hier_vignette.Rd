@@ -7,11 +7,15 @@
 hier_vignette()
 }
 \value{
-a browser windows/tab with showing the vignette
+\code{TRUE} (invisible) when the vignette was opened in a
+browser; the path to the vignette directory (invisible) when
+no browser is configured.
 }
 \description{
 This function opens the introductionary package vignette
-and opens it in a new browser tab/window.
+and opens it in a new browser tab/window. If no browser is
+configured, eg. in a headless session, the location of the
+vignette is reported instead of failing.
 }
 \examples{
 \dontrun{

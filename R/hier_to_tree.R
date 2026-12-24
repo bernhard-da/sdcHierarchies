@@ -20,7 +20,7 @@
 hier_to_tree <- function(inp) {
   converted_format <- attributes(inp)$hier_format
   if (!is.null(converted_format)) {
-    inp <- hier_import(inp, from = converted_format)
+    inp <- hier_import(inp = inp, from = converted_format)
   }
   .is_valid(tree = inp)
   inp

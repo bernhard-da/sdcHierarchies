@@ -24,22 +24,26 @@ hier_display <- function(x, root = NULL) {
     x <- hier_import(inp = x, from = attributes(x)$hier_format)
   }
 
-  .is_valid(x)
+  .is_valid(tree = x)
   if (is.null(root)) {
-    from <- .rootnode(x)
+    from <- .rootnode(tree = x)
   } else {
-    stopifnot(is_scalar_character(root))
-    stopifnot(.exists(tree = x, leaf = root))
+    if (!is_scalar_character(x = root)) {
+      cli::cli_abort("Argument {.arg root} must be a single character string.")
+    }
+    if (!.exists(tree = x, leaf = root)) {
+      cli::cli_abort("The node {.val {root}} does not exist in the tree.")
+    }
     from <- root
   }
 
   df <- data.frame(
-    nodes = .all_nodes(x),
+    nodes = .all_nodes(tree = x),
     stringsAsFactors = FALSE
   )
-  df$children <- lapply(.all_nodes(x), function(y) {
+  df$children <- lapply(.all_nodes(tree = x), function(y) {
     setdiff(x$leaf[x$root == y], y)
   })
-  print(cli::tree(df, root = from))
+  print(cli::tree(data = df, root = from))
   return(invisible(NULL))
 }

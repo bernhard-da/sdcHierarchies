@@ -18,25 +18,36 @@
 # checks if the given tree is valid
 .is_valid <- function(tree) {
   if (!inherits(tree, "sdc_hierarchy")) {
-    e <- "The provided input `tree` is not a sdc_hierarchy object."
-    stop(e, call. = FALSE)
+    cli::cli_abort(
+      "The provided input {.arg tree} is not a {.cls sdc_hierarchy} object."
+    )
   }
 
   # check only one rootnode
   if (nrow(tree) > 0 && anyDuplicated(tree$leaf)) {
-    stop("non-unique leaf nodes detected!", call. = FALSE)
+    cli::cli_abort("non-unique leaf nodes detected!")
+  }
+
+  # the rootnode refers to itself and there is exactly one of them
+  if (nrow(tree) > 0) {
+    if (sum(tree$root == tree$leaf) != 1) {
+      cli::cli_abort("Exactly one rootnode is required.")
+    }
+    if (!all(tree$root %in% tree$leaf)) {
+      cli::cli_abort("Nodes without an existing parent node detected.")
+    }
   }
   TRUE
 }
 
 # returns the names of all nodes in the correct order
 .all_nodes <- function(tree) {
-  .is_valid(tree)
-  if (.is_sorted(tree)) {
+  .is_valid(tree = tree)
+  if (.is_sorted(tree = tree)) {
     return(tree$leaf)
   }
   # if not sorted, we can now use the fast rcpp function
-  idx <- rcpp_get_sort_order(tree)
+  idx <- rcpp_get_sort_order(tree = tree)
   return(tree$leaf[idx])
 }
 
@@ -48,68 +59,24 @@
 # adds multiple rows to an existing tree
 .add_nodes <- function(tree, new) {
   tree <- rbind(tree, new)
-  tree <- .add_class(tree)
+  tree <- .add_class(tree = tree)
   tree
 }
 
 # all direct children of a given leaf in the tree
 .children <- function(tree, leaf) {
-  stopifnot(rlang::is_scalar_character(leaf))
-  rcpp_children(tree = tree, leaf = leaf)
-}
-
-# returns number of children for a given leaf in the tree
-.nr_children <- function(tree, leaf) {
-  length(.children(tree = tree, leaf = leaf))
-}
-
-# returns TRUE if the given leaf has no children
-.is_leaf <- function(tree, leaf) {
-  .nr_children(tree = tree, leaf = leaf) == 0
-}
-
-# computes all siblings for each node
-.siblings <- function(tree, leaf) {
-  .is_valid_leaf(tree, leaf)
-  rcpp_siblings(tree = tree, leaf = leaf)
-}
-
-# returns number of sibligns for a given leaf in the tree
-.nr_siblings <- function(tree, leaf) {
-  length(.siblings(tree = tree, leaf = leaf))
-}
-
-# checks if a given leaf is valid in the tree
-.is_valid_leaf <- function(tree, leaf) {
-  stopifnot(rlang::is_scalar_character(leaf))
-  if (!rcpp_exists(tree, leaf)) {
-    stop("leaf", shQuote(leaf), "does not exist", call. = FALSE)
+  if (!rlang::is_scalar_character(x = leaf)) {
+    cli::cli_abort("Argument {.arg leaf} must be a single character string.")
   }
-  invisible(TRUE)
+  rcpp_children(tree = tree, leaf = leaf)
 }
 
 # returns TRUE, if a given leaf exists in the tree
 .exists <- function(tree, leaf) {
-  stopifnot(rlang::is_scalar_character(leaf))
-  rcpp_exists(tree, leaf)
-}
-
-# returns TRUE if given leaf is the rootnode
-.is_rootnode <- function(tree, leaf) {
-  .is_valid_leaf(tree, leaf)
-  rcpp_is_rootnode(tree = tree, leaf = leaf)
-}
-
-# returns path from rootnode to given leaf
-.path <- function(tree, leaf) {
-  .is_valid_leaf(tree, leaf)
-  rcpp_path(tree = tree, leaf = leaf)
-}
-
-# numeric level of given leaf in the tree
-.level <- function(tree, leaf) {
-  .is_valid_leaf(tree, leaf)
-  rcpp_level(tree = tree, leaf = leaf)
+  if (!rlang::is_scalar_character(x = leaf)) {
+    cli::cli_abort("Argument {.arg leaf} must be a single character string.")
+  }
+  rcpp_exists(tree = tree, leaf = leaf)
 }
 
 # all levels (numeric of the given tree)
@@ -122,34 +89,37 @@
   rcpp_nr_levels(tree = tree)
 }
 
-# returns TRUE if it is a bogus (duplicated) leaf
-# this is the case if it has no siblings and is a leaf-node
-.is_bogus <- function(tree, leaf) {
-  .is_valid_leaf(tree, leaf)
-  rcpp_is_bogus(tree = tree, leaf = leaf)
-}
-
 # returns all bogus_codes
 .bogus_codes <- function(tree) {
   rcpp_bogus_codes(tree = tree)
 }
 
-# returns name of parent node
-.parent <- function(tree, leaf) {
-  .is_valid_leaf(tree, leaf)
-  rcpp_parent(tree = tree, leaf = leaf)
-}
-
-# returns all codes contributing to a specific leaf
-.contributing_leaves <- function(tree, leaf) {
-  .is_valid_leaf(tree, leaf)
-  rcpp_contributing_leaves(tree = tree, leaf = leaf)
+# the bogus-code context shared by .to_sdc() and hier_grid()
+.bogus_context <- function(tree) {
+  info <- hier_info(tree = tree, nodes = NULL)
+  bogus <- unique(as.character(.bogus_codes(tree = tree)$bogus))
+  if (length(bogus) == 0) {
+    return(list(
+      info = info,
+      bogus = bogus,
+      parents = character(),
+      children = NULL
+    ))
+  }
+  kids <- lapply(bogus, function(x) info[[x]]$children)
+  names(kids) <- bogus
+  list(
+    info = info,
+    bogus = bogus,
+    parents = as.character(sapply(bogus, function(x) info[[x]]$parent)),
+    children = kids
+  )
 }
 
 # sort the tree, top to bottom
 .sort <- function(tree) {
   # if tree is already sorted -> nothing todo
-  if (.is_sorted(tree)) {
+  if (.is_sorted(tree = tree)) {
     return(tree)
   }
 
@@ -160,13 +130,13 @@
   }
 
   # get order of indices using c++
-  idx <- rcpp_get_sort_order(tree)
+  idx <- rcpp_get_sort_order(tree = tree)
 
   # reorder tree
   newtree <- tree[idx]
 
   # set metadata and return
-  newtree <- .add_class(newtree)
+  newtree <- .add_class(tree = newtree)
   attr(newtree, "is_sorted") <- TRUE
   return(newtree)
 }
@@ -184,7 +154,7 @@
 .required_digits <- function(tree) {
   level <- NULL
 
-  nr_levels <- .nr_levels(tree)
+  nr_levels <- .nr_levels(tree = tree)
 
   # only rootnode
   if (nr_levels == 1L) {
@@ -206,16 +176,6 @@
   rcpp_is_minimal_code(tree = tree)
 }
 
-# returns names of minimal codes
-.minimal_codes <- function(tree) {
-  rcpp_minimal_codes(tree = tree)
-}
-
-# returns TRUE if the code is a subtotal (not required to build the hierarchy)
-.is_subtotal <- function(tree) {
-  rcpp_is_subtotal(tree = tree)
-}
-
 # returns names of subtotals
 .subtotals <- function(tree) {
   rcpp_subtotals(tree = tree)
@@ -223,8 +183,51 @@
 
 # remove a leaf and all sub-leaves from a tree
 .prune <- function(tree, leaf) {
-  stopifnot(rlang::is_scalar_character(leaf))
+  if (!rlang::is_scalar_character(x = leaf)) {
+    cli::cli_abort("Argument {.arg leaf} must be a single character string.")
+  }
   tree <- rcpp_prune(tree = tree, leaf = leaf)
-  tree <- data.table::setalloccol(tree)
+  tree <- data.table::setalloccol(DT = tree)
   return(tree)
+}
+
+# removes the bogus codes and re-attaches their children to the nearest
+# remaining ancestor
+.drop_bogus <- function(tree, info, bogus) {
+  keep <- setdiff(tree$leaf, bogus)
+  eff_parent <- character(length(keep))
+  n_bogus <- integer(length(keep))
+
+  for (k in seq_along(keep)) {
+    # count every bogus ancestor up to the rootnode; the effective
+    # parent stays the nearest non-bogus ancestor
+    p <- info[[keep[k]]]$parent
+    nb <- 0L
+    nearest <- NA_character_
+    steps <- 0L
+    while (!is.na(p) && p != "" && steps <= nrow(tree)) {
+      if (p %in% bogus) {
+        nb <- nb + 1L
+      } else if (is.na(nearest)) {
+        nearest <- p
+      }
+      if (identical(info[[p]]$parent, p)) {
+        break
+      }
+      p <- info[[p]]$parent
+      steps <- steps + 1L
+    }
+    eff_parent[k] <- if (is.na(nearest)) keep[k] else nearest
+    n_bogus[k] <- nb
+  }
+
+  # every bogus ancestor above a node shortens its path to the rootnode by one
+  level <- tree$level[match(keep, tree$leaf)] - n_bogus
+
+  out <- data.table::data.table(
+    root = eff_parent,
+    leaf = keep,
+    level = level
+  )
+  .add_class(tree = out)
 }

@@ -14,25 +14,38 @@ the input format.}
 Possible choices are:
 \itemize{
 \item \code{"json"}: a json-encoded string as created using
-\code{\link[=hier_convert]{hier_convert()}} with argument \verb{as = "json")}
+\code{\link[=hier_convert]{hier_convert()}} with argument \verb{as = "json")} or a file written by
+\code{\link[=hier_export]{hier_export()}} with argument \verb{as = "json")} (both the bare
+shinyTree array and the \code{embed_root = TRUE} wrapper are accepted)
 \item \code{"df"}: a \code{data.frame} in \verb{@;level}-format or an input created
 with \code{\link[=hier_convert]{hier_convert()}} with argument \verb{as = "df")}
 \item \code{"dt"}: a \code{data.frame} in \verb{@;level}-format or an input created
 with \code{\link[=hier_convert]{hier_convert()}} with argument \verb{as = "dt")}
-\item \code{"argus"}: a json-encoded string as created using
+\item \code{"argus"}: a \code{data.frame} as created using
 \code{\link[=hier_convert]{hier_convert()}} with argument \verb{as = "argus")}
-\item \code{"code"}: a json-encoded string as created using
+\item \code{"code"}: a character vector of R code as created using
 \code{\link[=hier_convert]{hier_convert()}} with argument \verb{as = "code")}
 \item \code{"hrc"}: text-files in tau-argus hrc-format
-\item \code{"sdc"}: a json-encoded string as created using
-\code{\link[=hier_convert]{hier_convert()}} with argument \verb{as = "sdc")}
+\item \code{"sdc"}: a \code{list} as created using
+\code{\link[=hier_convert]{hier_convert()}} with argument \verb{as = "sdc")}; if the list records
+the original children of bogus codes (\code{bogus$bogus_children}), the
+round trip reconstructs the hierarchy exactly
 }}
 
-\item{root}{optional name of overall total}
+\item{root}{optional name of overall total. It should be provided
+when importing json that was read from a file written by
+\code{\link[=hier_export]{hier_export()}} without \code{embed_root = TRUE}: the root name is only
+kept in an attribute of the in-memory json string and does not
+survive being written to disk, so the root of such a hierarchy is
+named \code{"rootnode"} without it. An explicit \code{root} also overrides a
+root embedded in an \code{embed_root = TRUE} export. \code{root} is ignored
+for all formats except \code{"json"} and \code{"hrc"}; for \code{"hrc"} it
+defaults to \code{"Total"} when missing.}
 
-\item{keep_order}{if \code{TRUE}, the original order of nodes
-is kept from the input object; if \code{FALSE}, the nodes are
-sorted lexicographically within each leaf.}
+\item{keep_order}{if \code{TRUE}, the order of the nodes of the imported
+object is kept; if \code{FALSE} (the default), the nodes are reordered
+depth-first: parents before children, children in the order of the
+input. The nodes are not sorted alphabetically.}
 }
 \value{
 a (nested) hierarchy
@@ -54,13 +67,13 @@ hier_display(df)
 h2 <- hier_import(df, from = "df")
 hier_display(h2)
 
-# check order
+# import a data.frame in @-format: every node hangs below the last
+# node one level above it
 df <- data.frame(
-  level = c("@", "@@", "@@"),
+  level = vapply(c(1, 2, 2), function(n) strrep("@", n), character(1)),
   name = c("T", "m", "f")
 )
-hier_display(hier_import(df, from = "df")) # automatically sorted (T, f, m)
-hier_display(hier_import(df, from = "df", keep_order = TRUE)) # original order (T, m, f)
+hier_display(hier_import(df, from = "df")) # T -> m + f
 }
 \seealso{
 \code{\link[=hier_to_tree]{hier_to_tree()}}

@@ -91,30 +91,6 @@ List emit_info(const TreeIndex& idx, int id, SEXP node_field) {
 
 }  // namespace
 
-// the codes that contribute to one node, in name order
-// [[Rcpp::export]]
-CharacterVector rcpp_contributing_leaves(DataFrame tree, CharacterVector leaf) {
-  if (leaf.size() == 0) return CharacterVector::create();
-
-  const TreeIndex idx = build_index(tree);
-  int id = lookup_node(idx, as<std::string>(leaf[0]));
-  if (id < 0) stop("invalid leaf detected");
-
-  return contributing_names(idx, id);
-}
-
-// is one node a bogus code, ie. the only child of its parent?
-// [[Rcpp::export]]
-bool rcpp_is_bogus(DataFrame tree, CharacterVector leaf) {
-  if (leaf.size() == 0) stop("no node given");
-
-  // a node that is not part of the tree is not bogus, which is what the scans
-  // of the previous implementation came up with
-  const TreeIndex idx = build_index(tree);
-  const int id = lookup_node(idx, as<std::string>(leaf[0]));
-  return id >= 0 && idx.is_bogus[(size_t)id] != 0;
-}
-
 // information about all requested nodes within one pass over the tree; this is
 // what hier_info() uses - to do it node by node, the whole tree would have to
 // be derived over and over

@@ -9,16 +9,6 @@
 using namespace Rcpp;
 
 // internal utils
-std::unordered_map<std::string, std::string> build_parent_map(CharacterVector roots, CharacterVector leaves) {
-  std::unordered_map<std::string, std::string> p_map;
-  for (int i = 0; i < roots.size(); ++i) {
-    std::string r = as<std::string>(roots[i]);
-    std::string l = as<std::string>(leaves[i]);
-    if (r != l) p_map[l] = r;
-  }
-  return p_map;
-}
-
 std::unordered_map<std::string, std::vector<std::string>> build_adj_map(CharacterVector roots, CharacterVector leaves) {
   std::unordered_map<std::string, std::vector<std::string>> adj;
   for (int i = 0; i < roots.size(); ++i) {
@@ -64,20 +54,6 @@ bool rcpp_is_rootnode(DataFrame tree, CharacterVector leaf) {
 }
 
 // [[Rcpp::export]]
-CharacterVector rcpp_parent(DataFrame tree, CharacterVector leaf) {
-  if (leaf.size() == 0) return CharacterVector::get_na();
-  std::string target = as<std::string>(leaf[0]);
-  CharacterVector v_root = tree["root"], v_leaf = tree["leaf"];
-  for (int i = 0; i < v_leaf.size(); ++i) {
-    if (as<std::string>(v_leaf[i]) == target) {
-      if (v_root[i] == v_leaf[i]) return CharacterVector::get_na();
-      return CharacterVector::create(v_root[i]);
-    }
-  }
-  return CharacterVector::get_na();
-}
-
-// [[Rcpp::export]]
 CharacterVector rcpp_children(DataFrame tree, CharacterVector leaf) {
   if (leaf.size() == 0) return CharacterVector::create();
   std::string target = as<std::string>(leaf[0]);
@@ -89,19 +65,6 @@ CharacterVector rcpp_children(DataFrame tree, CharacterVector leaf) {
     }
   }
   return wrap(children);
-}
-
-// [[Rcpp::export]]
-CharacterVector rcpp_siblings(DataFrame tree, CharacterVector leaf) {
-  CharacterVector p = rcpp_parent(tree, leaf);
-  if (CharacterVector::is_na(p[0])) return CharacterVector::create();
-  CharacterVector kids = rcpp_children(tree, p);
-  std::string target = as<std::string>(leaf[0]);
-  std::vector<std::string> sibs;
-  for (int i = 0; i < kids.size(); ++i) {
-    if (as<std::string>(kids[i]) != target) sibs.push_back(as<std::string>(kids[i]));
-  }
-  return wrap(sibs);
 }
 
 // [[Rcpp::export]]
@@ -133,37 +96,6 @@ List rcpp_bogus_codes(DataFrame tree) {
 }
 
 // [[Rcpp::export]]
-CharacterVector rcpp_replace_with_bogusparent(List bogus_info, CharacterVector leaf) {
-  if (leaf.size() == 0) return leaf;
-  CharacterVector bc = bogus_info["bogus"], bp = bogus_info["bogus_parent"];
-  std::string current = as<std::string>(leaf[0]);
-  bool found = true;
-  while (found) {
-    found = false;
-    for (int i = 0; i < bc.size(); ++i) {
-      if (as<std::string>(bc[i]) == current) {
-        current = as<std::string>(bp[i]);
-        found = true;
-        break;
-      }
-    }
-  }
-  return CharacterVector::create(current);
-}
-
-// [[Rcpp::export]]
-int rcpp_level(DataFrame tree, CharacterVector leaf) {
-  std::string target = as<std::string>(leaf[0]);
-  CharacterVector v_leaf = tree["leaf"]; IntegerVector v_level = tree["level"];
-  for (int i = 0; i < v_leaf.size(); ++i) {
-    if (as<std::string>(v_leaf[i]) == target) {
-      return v_level[i];
-    }
-  }
-  stop("non-existing leaf");
-}
-
-// [[Rcpp::export]]
 IntegerVector rcpp_levels(DataFrame tree) {
   IntegerVector res = tree["level"];
   res.names() = rcpp_all_nodes(tree);
@@ -174,46 +106,6 @@ IntegerVector rcpp_levels(DataFrame tree) {
 int rcpp_nr_levels(DataFrame tree) {
   IntegerVector res = tree["level"];
   return max(res);
-}
-
-// [[Rcpp::export]]
-CharacterVector rcpp_path(DataFrame tree, CharacterVector leaf) {
-  std::string target = as<std::string>(leaf[0]), rn = as<std::string>(rcpp_rootnode(tree)[0]);
-  if (target == rn) return leaf;
-  auto p_map = build_parent_map(tree["root"], tree["leaf"]);
-  std::deque<std::string> path; path.push_front(target);
-  while (target != rn && p_map.count(target)) {
-    target = p_map[target];
-    path.push_front(target);
-  }
-  return wrap(path);
-}
-
-// [[Rcpp::export]]
-CharacterVector rcpp_all_leaves(DataFrame tree) {
-  CharacterVector v_root = tree["root"], v_leaf = tree["leaf"];
-  std::set<std::string> roots;
-  for (int i = 0; i < v_root.size(); ++i) roots.insert(as<std::string>(v_root[i]));
-  std::vector<std::string> res;
-  for (int i = 0; i < v_leaf.size(); ++i) {
-    std::string l = as<std::string>(v_leaf[i]);
-    if (roots.find(l) == roots.end() || v_root[i] == v_leaf[i]) {
-      res.push_back(l);
-    }
-  }
-  return wrap(res);
-}
-
-// [[Rcpp::export]]
-bool rcpp_contains_hier(DataFrame tree, CharacterVector leaf, CharacterVector upper) {
-  CharacterVector path = rcpp_path(tree, leaf);
-  std::string up = as<std::string>(upper[0]);
-  for (int i = 0; i < path.size(); ++i) {
-    if (as<std::string>(path[i]) == up) {
-      return true;
-    }
-  }
-  return false;
 }
 
 // [[Rcpp::export]]
@@ -232,12 +124,6 @@ LogicalVector rcpp_is_minimal_code(DataFrame tree) {
   }
   out.names() = codes;
   return out;
-}
-
-// [[Rcpp::export]]
-CharacterVector rcpp_minimal_codes(DataFrame tree) {
-  LogicalVector idx = rcpp_is_minimal_code(tree);
-  return rcpp_all_nodes(tree)[idx];
 }
 
 // [[Rcpp::export]]
