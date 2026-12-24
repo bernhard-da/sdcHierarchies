@@ -18,7 +18,7 @@
 #' h2 <- hier_create("Total", letters[1:2])      # h2 terminals: a, b (N=2)
 #'
 #' # Create the Grid
-#' # With add_dups = FALSE, bogus parents 'A' and 'a1' are removed.
+#' # With add_dups = FALSE, the bogus codes 'a1' and 'aa1' are removed.
 #' grid <- hier_grid(h1, h2, add_dups = FALSE, add_contributing_cells = TRUE)
 #'
 #' # The 'leaf_id' in `grid` is calculated using Column-Major order:
@@ -49,20 +49,41 @@
 hier_create_ids <- function(data, dims) {
   # validate inputs
   if (!inherits(data, "data.table")) {
-    stop("'data' must be a data.table.", call. = FALSE)
+    cli::cli_abort("Argument {.arg data} must be a {.cls data.table}.")
   }
 
   v_names <- names(dims)
+  # an empty list has no names at all; say what is actually wrong
+  if (length(dims) == 0) {
+    cli::cli_abort("{.arg dims} must contain at least one hierarchy.")
+  }
   if (is.null(v_names) || any(v_names == "")) {
-    stop("'dims' must be a fully named list where names match columns in 'data'.", call. = FALSE)
+    cli::cli_abort(
+      "{.arg dims} must be a fully named list where names match columns in {.arg data}."
+    )
   }
 
   if (!all(v_names %in% names(data))) {
     missing_vars <- v_names[!v_names %in% names(data)]
-    stop(sprintf(
-      "The following variables in 'dims' were not found in 'data': %s",
-      paste(missing_vars, collapse = ", ")
-    ), call. = FALSE)
+    cli::cli_abort(
+      "The following variables in {.arg dims} were not found in {.arg data}: {.val {missing_vars}}."
+    )
+  }
+
+  # the same column must not serve as two dimensions
+  if (anyDuplicated(v_names)) {
+    dups <- unique(v_names[duplicated(v_names)])
+    cli::cli_abort("Duplicate dimension names in {.arg dims}: {.val {dups}}.")
+  }
+
+  # anything else than a hierarchy fails here instead of in the C++
+  # layer
+  is_hier <- vapply(dims, inherits, logical(1), what = "sdc_hierarchy")
+  if (!all(is_hier)) {
+    cli::cli_abort(c(
+      "All elements of {.arg dims} must be {.cls sdc_hierarchy} objects.",
+      i = "Not hierarchies: {.val {v_names[!is_hier]}}."
+    ))
   }
 
   # prepare sets of required (base-level) leafs and dimension sizes
@@ -70,8 +91,9 @@ hier_create_ids <- function(data, dims) {
   local_idx_list <- list()
 
   for (i in seq_along(dims)) {
-    # et basge-level (lowest) leaves using the same recursive logic as in hier_grid
-    raw_leaves <- rcpp_get_leaves_list(dims[[i]])
+    # get the base-level (lowest) leaves using the same recursive
+    # logic as in hier_grid
+    raw_leaves <- rcpp_get_leaves_list(tree = dims[[i]])
     terminals <- sort(unique(unlist(raw_leaves)), method = "radix")
     dim_sizes[i] <- length(terminals)
 
@@ -80,10 +102,9 @@ hier_create_ids <- function(data, dims) {
     idx <- match(data[[col_name]], terminals)
 
     if (any(is.na(idx))) {
-      warning(sprintf(
-        "Some values in column '%s' are not terminal leaves. They will result in NA leaf_ids.",
-        col_name
-      ))
+      cli::cli_warn(
+        "Some values in column {.val {col_name}} are not terminal leaves. They will result in NA leaf_ids."
+      )
     }
     local_idx_list[[i]] <- idx
   }

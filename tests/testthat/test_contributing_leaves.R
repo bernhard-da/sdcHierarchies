@@ -1,12 +1,12 @@
 h <- hier_create(
-  root = "total", nodes <- c("A", "B")
+  root = "total",
+  nodes = c("A", "B")
 )
 h <- hier_add(h, "A", "A1")
 h <- hier_add(h, "B", c("B1", "B2"))
 
 ii <- hier_info(h)
 
-expect_error(rcpp_contributing_leaves(h, "non-ex"), "invalid leaf detected")
 expect_equal(ii$total$contributing_codes, c("A", "B1", "B2"))
 expect_equal(ii$A$contributing_codes, "A")
 expect_equal(ii$B$contributing_codes, c("B1", "B2"))
@@ -24,6 +24,9 @@ h <- hier_add(h, "Büro", c("b2", "b1"))
 h <- hier_add(h, "Ärzte", c("a", "A", "ä"))
 
 ii <- hier_info(h)
-expect_identical(ii[["Gesamt"]]$contributing_codes, c("A", "a", "anzahl", "b1", "b2", "ä"))
+expect_identical(
+  ii[["Gesamt"]]$contributing_codes,
+  c("A", "a", "anzahl", "b1", "b2", "ä")
+)
 expect_identical(ii[["Ärzte"]]$contributing_codes, c("A", "a", "ä"))
 expect_identical(ii[["Büro"]]$contributing_codes, c("b1", "b2"))

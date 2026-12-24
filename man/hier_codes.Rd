@@ -12,7 +12,12 @@ or modified using \code{\link[=hier_add]{hier_add()}}, \code{\link[=hier_delete]
 }
 \value{
 a named character vector with names being the node-names and the
-values the standardized codes
+values the standardized codes. The codes are computed on the tree as
+given: bogus codes keep a code of their own, and the rootnode is
+numbered as any other node. \code{\link[=hier_match]{hier_match()}} and
+\code{\link[=hier_convert]{hier_convert()}} with \code{as = "sdc"} number the tree with the bogus
+codes collapsed instead, so the same node can carry different
+standardized codes in the two views.
 }
 \description{
 \code{\link[=hier_codes]{hier_codes()}} returns the standardized codes for the nodes of a tree.

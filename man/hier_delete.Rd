@@ -10,7 +10,9 @@ hier_delete(tree, nodes)
 \item{tree}{a (nested) hierarchy created using \code{\link[=hier_create]{hier_create()}}
 or modified using \code{\link[=hier_add]{hier_add()}}, \code{\link[=hier_delete]{hier_delete()}} or \code{\link[=hier_rename]{hier_rename()}}.}
 
-\item{nodes}{character vector of nodes that should be deleted}
+\item{nodes}{character vector of nodes that should be deleted. If a
+node has children, the whole subtree below it is deleted; the node's
+parent keeps its other children.}
 }
 \description{
 This function allows to delete nodes (levels)

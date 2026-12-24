@@ -19,18 +19,22 @@ If \code{nodes} is \code{NULL} (the default), the information is
 computed for all available nodes of the hierarchy. The following
 properties are computed:
 \itemize{
-\item \code{exists}: (logical) does the node exist
 \item \code{name}: (character) node name
 \item \code{is_rootnode}: (logical) is the node the overall root of the tree?
 \item \code{level}: (numeric) what is the level of the node
 \item \code{is_leaf}: (logical) is the node a leaf?
 \item \code{siblings}: (character) what are siblings of this node?
 \item \code{contributing_codes}: (character) which codes are contributing
-to this node? If none (it is a leaf), \code{NA} is returned
+to this node? For a leaf this is the leaf itself
 \item \code{children}: (character) the names of the children of the node.
-If it has none (it is a leaf), \code{NA} is returned
-\item \code{is_bogus}: (logical) is it a bogus code (i. e the only
-children of a leaf?)
+If it has none (it is a leaf), an empty character vector is returned
+\item \code{parent}: (character) the name of the parent node
+\item \code{is_bogus}: (logical) is it the only child of its parent? Such
+codes are "bogus": they carry no information of their own and are
+collapsed by \code{hier_convert(as = "sdc")} and \code{hier_grid()}
+\item \code{parent_bogus}: (character) for a node that is not bogus, the
+same as \code{parent}; for a bogus node, the nearest ancestor that is
+not bogus
 }
 }
 \description{

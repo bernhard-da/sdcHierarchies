@@ -7,7 +7,9 @@
 #' [hier_convert()]
 #' @param nodes `NULL` or a character vector specifying either
 #' original node names or standardized default codes. If
-#' `NULL`, the information is returned for all nodes.
+#' `NULL`, the information is returned for all nodes. Duplicated
+#' entries return the corresponding row once. Bogus nodes carry no
+#' default code and can only be matched with `inputs = "orig"`.
 #' @param inputs (character) specifies what kind of node names are
 #' provided in argument `nodes`. Allowed choices are:
 #' - `"orig"`: argument `nodes` refers to original node names
@@ -18,6 +20,10 @@
 #' - `"default": the standardized names
 #' - `"is_bogus"`: `TRUE` if the code is a `"bogus"` (duplicated)
 #' node.
+#' The default codes are computed on the tree with the bogus codes
+#' collapsed, the same basis as [hier_convert()] with `as = "sdc"`;
+#' bogus nodes therefore carry `NA` as default code, while
+#' [hier_codes()] numbers them on the uncollapsed tree.
 #' @export
 #' @md
 #' @examples
@@ -29,19 +35,23 @@
 hier_match <- function(tree, nodes = NULL, inputs = "orig") {
   if (!is.null(nodes)) {
     if (!is.character(nodes)) {
-      stop("Argument `nodes` must be a character vector.", call. = FALSE)
+      cli::cli_abort("Argument {.arg nodes} must be a character vector.")
     }
+    # asking twice for the same node returns its row once
+    nodes <- unique(nodes)
   }
-  if (!is_scalar_character(inputs)) {
-    stop("Argument `inputs` must have a single element", call. = FALSE)
+  if (!is_scalar_character(x = inputs)) {
+    cli::cli_abort("Argument {.arg inputs} must have a single element.")
   }
   if (!inputs %in% c("orig", "default")) {
-    stop("Argument `inputs` must be `orig` or `default`", call. = FALSE)
+    cli::cli_abort(
+      'Argument {.arg inputs} must be {.val orig} or {.val default}.'
+    )
   }
 
-  tree <- hier_to_tree(tree)
+  tree <- hier_to_tree(inp = tree)
 
-  tree_list <- hier_convert(tree, as = "sdc")
+  tree_list <- hier_convert(tree = tree, as = "sdc")
   dt <- data.table(
     orig = tree_list$codes$orig,
     default = tree_list$codes$default,
@@ -64,6 +74,7 @@ hier_match <- function(tree, nodes = NULL, inputs = "orig") {
     return(dt)
   }
 
+  match_col <- if (inputs == "orig") "orig" else "default"
   if (inputs == "orig") {
     orig <- NULL
     dt <- dt[orig %in% nodes]
@@ -71,10 +82,12 @@ hier_match <- function(tree, nodes = NULL, inputs = "orig") {
   if (inputs == "default") {
     default <- NULL
     dt <- dt[default %in% nodes]
-
   }
   if (nrow(dt) != length(nodes)) {
-    stop("Not all nodes specified in `nodes` were found.", call. = FALSE)
+    cli::cli_abort(
+      "Not all nodes specified in {.arg nodes} were found.",
+      i = "Not found: {.val {setdiff(nodes, dt[[match_col]])}}."
+    )
   }
   dt
 }

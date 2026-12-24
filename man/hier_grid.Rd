@@ -7,6 +7,7 @@
 hier_grid(
   ...,
   add_dups = TRUE,
+  drop = "bogus",
   add_levs = FALSE,
   add_default_codes = FALSE,
   add_contributing_cells = FALSE
@@ -16,9 +17,21 @@ hier_grid(
 \item{...}{one or more hierarchy objects created with \code{\link[=hier_create]{hier_create()}} or
 \code{\link[=hier_compute]{hier_compute()}}}
 
-\item{add_dups}{scalar logical defining if bogus codes (parents with only one
-child and no siblings) should be included. If \code{FALSE}, these parents are
-removed and replaced by their most granular leaf.}
+\item{add_dups}{scalar logical defining if bogus codes (nodes that are the
+only child of their parent) should be included. If \code{FALSE}, redundant codes
+are removed; the argument \code{drop} defines which ones.}
+
+\item{drop}{character scalar defining which codes are removed when
+\code{add_dups = FALSE}. \code{"bogus"} (the default) removes the bogus codes
+themselves, the codes that \code{\link[=hier_info]{hier_info()}} flags as \code{is_bogus}; their parents
+are kept and cover the same data. The default codes, levels and \code{cell_id}
+are computed on the tree without the removed codes, so that they match the
+codes of \code{\link[=hier_convert]{hier_convert()}} with \code{as = "sdc"}. \code{"parents"} removes the parents
+of the bogus codes instead, so that the grid keeps the most granular leaves;
+the rootnode is never removed, if it has a single child, the chain of single
+children below it is removed instead. Its default codes, levels and
+\code{cell_id} are computed on the full tree, they do not refer to a reduced
+tree. Ignored if \code{add_dups = TRUE}.}
 
 \item{add_levs}{scalar logical defining if numerical levels for each code should
 be appended to the output.}
@@ -27,9 +40,10 @@ be appended to the output.}
 should be additionally returned.}
 
 \item{add_contributing_cells}{logical: if \code{TRUE}, two columns are added:
-\code{leaf_id} (a unique integer for terminal leaf combinations) and
-\code{contributing_leaf_ids} (a list-column of integers representing all
-terminal leaves contributing to that cell).}
+\code{leaf_id} (a unique integer for terminal leaf combinations; a code that
+stands in for a removed bogus code carries the \code{leaf_id} of the leaf it
+stands in for) and \code{contributing_leaf_ids} (a list-column of integers
+representing all terminal leaves contributing to that cell).}
 }
 \value{
 a \code{data.table} featuring:
@@ -41,6 +55,11 @@ a \code{data.table} featuring:
 \item \code{leaf_id}: (optional) unique integer for base/terminal cells.
 \item \code{contributing_leaf_ids}: (optional) integer vectors for aggregation.
 }
+
+With \code{add_dups = FALSE} and \code{drop = "bogus"}, \code{cell_id}, \verb{levs_v\{n\}} and
+\verb{default_v\{n\}} refer to the tree without the removed codes, the same tree
+\code{\link[=hier_convert]{hier_convert()}} computes the codes of \code{as = "sdc"} on; with
+\code{drop = "parents"} they refer to the full tree.
 }
 \description{
 This function returns a \code{data.table} containing all possible combinations of
@@ -50,21 +69,25 @@ tables for SDC purposes.
 \examples{
 # Define hierarchies with some "bogus" codes
 h1 <- hier_create("Total", nodes = LETTERS[1:3])
-h1 <- hier_add(h1, root = "A", node = "a1")
-h1 <- hier_add(h1, root = "a1", node = "aa1")
+h1 <- hier_add(h1, root = "A", nodes = "a1")
+h1 <- hier_add(h1, root = "a1", nodes = "aa1")
 
 h2 <- hier_create("Total", letters[1:5])
-h2 <- hier_add(h2, root = "b", node = "b1")
-h2 <- hier_add(h2, root = "d", node = "d1")
+h2 <- hier_add(h2, root = "b", nodes = "b1")
+h2 <- hier_add(h2, root = "d", nodes = "d1")
 
 # Standard grid with all codes
 hier_grid(h1, h2)
 
 # Grid without bogus codes
-# h1: `A` and `a1` are replaced by `aa1`
-# h2: `b` and `d` are replaced by `b1` and `d1`
-# This ensures the grid is consistent with the most granular data.
+# h1: `a1` and `aa1` (the only children of `A` and `a1`) are removed,
+# their parent `A` stays in the grid and covers the same data
+# h2: `b1` and `d1` are removed
 hier_grid(h1, h2, add_dups = FALSE)
+
+# or remove the parents instead, keeping the most granular leaves:
+# `A` is replaced by `aa1`, `b` and `d` by `b1` and `d1`
+hier_grid(h1, h2, add_dups = FALSE, drop = "parents")
 
 # Advanced grid with contributing indices
 # The 'cell_id' will be a concatenated string like '0000000'

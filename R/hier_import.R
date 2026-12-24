@@ -1,3 +1,5 @@
+# the example builds its "@" level strings with strrep(): roxygen2
+# collapses "@@" into a single "@" when it writes the Rd
 #' Imports a nested data structure
 #'
 #' This function creates a nested sdc hierarchy from various
@@ -8,22 +10,35 @@
 #' @param from (character) from which format should be imported.
 #' Possible choices are:
 #' - `"json"`: a json-encoded string as created using
-#' [hier_convert()] with argument `as = "json")`
+#' [hier_convert()] with argument `as = "json")` or a file written by
+#' [hier_export()] with argument `as = "json")` (both the bare
+#' shinyTree array and the `embed_root = TRUE` wrapper are accepted)
 #' - `"df"`: a `data.frame` in `@;level`-format or an input created
 #' with [hier_convert()] with argument `as = "df")`
 #' - `"dt"`: a `data.frame` in `@;level`-format or an input created
 #' with [hier_convert()] with argument `as = "dt")`
-#' - `"argus"`: a json-encoded string as created using
+#' - `"argus"`: a `data.frame` as created using
 #' [hier_convert()] with argument `as = "argus")`
-#' - `"code"`: a json-encoded string as created using
+#' - `"code"`: a character vector of R code as created using
 #' [hier_convert()] with argument `as = "code")`
 #' - `"hrc"`: text-files in tau-argus hrc-format
-#' - `"sdc"`: a json-encoded string as created using
-#' [hier_convert()] with argument `as = "sdc")`
-#' @param root optional name of overall total
-#' @param keep_order if `TRUE`, the original order of nodes
-#' is kept from the input object; if `FALSE`, the nodes are
-#' sorted lexicographically within each leaf.
+#' - `"sdc"`: a `list` as created using
+#' [hier_convert()] with argument `as = "sdc")`; if the list records
+#' the original children of bogus codes (`bogus$bogus_children`), the
+#' round trip reconstructs the hierarchy exactly
+#' @param root optional name of overall total. It should be provided
+#' when importing json that was read from a file written by
+#' [hier_export()] without `embed_root = TRUE`: the root name is only
+#' kept in an attribute of the in-memory json string and does not
+#' survive being written to disk, so the root of such a hierarchy is
+#' named `"rootnode"` without it. An explicit `root` also overrides a
+#' root embedded in an `embed_root = TRUE` export. `root` is ignored
+#' for all formats except `"json"` and `"hrc"`; for `"hrc"` it
+#' defaults to `"Total"` when missing.
+#' @param keep_order if `TRUE`, the order of the nodes of the imported
+#' object is kept; if `FALSE` (the default), the nodes are reordered
+#' depth-first: parents before children, children in the order of the
+#' input. The nodes are not sorted alphabetically.
 #' @return a (nested) hierarchy
 #' @export
 #' @seealso [hier_to_tree()]
@@ -41,15 +56,15 @@
 #' h2 <- hier_import(df, from = "df")
 #' hier_display(h2)
 #'
-#' # check order
+#' # import a data.frame in @-format: every node hangs below the last
+#' # node one level above it
 #' df <- data.frame(
-#'   level = c("@@", "@@@@", "@@@@"),
+#'   level = vapply(c(1, 2, 2), function(n) strrep("@", n), character(1)),
 #'   name = c("T", "m", "f")
 #' )
-#' hier_display(hier_import(df, from = "df")) # automatically sorted (T, f, m)
-#' hier_display(hier_import(df, from = "df", keep_order = TRUE)) # original order (T, m, f)
-hier_import <- function(inp, from="json", root=NULL, keep_order = FALSE) {
-  .from_json <- function(json, root=NULL) {
+#' hier_display(hier_import(df, from = "df")) # T -> m + f
+hier_import <- function(inp, from = "json", root = NULL, keep_order = FALSE) {
+  .from_json <- function(json, root = NULL) {
     .lab_from_attr <- function(json, root) {
       if (!is.null(root)) {
         return(root)
@@ -60,51 +75,103 @@ hier_import <- function(inp, from="json", root=NULL, keep_order = FALSE) {
       }
       root
     }
-    tab <- fromJSON(json)
+    parsed <- fromJSON(txt = json)
+    # hier_export(as = "json", embed_root = TRUE) writes a wrapper
+    # object {"root": ..., "nodes": [...]}
+    if (
+      !is.data.frame(parsed) &&
+        is.list(parsed) &&
+        !is.null(parsed$root) &&
+        !is.null(parsed$nodes)
+    ) {
+      if (is.null(root)) {
+        root <- parsed$root
+      }
+      parsed <- parsed$nodes
+    }
+    tab <- parsed
     if (length(tab) == 0) {
-      return(hier_create(root = .lab_from_attr(json, root)))
+      return(hier_create(root = .lab_from_attr(json = json, root = root)))
     }
     tab <- tab[, c(2, 1)]
     colnames(tab) <- c("from", "to")
     if (!is.null(root)) {
       tab$from[tab$from == "#"] <- root
     } else {
-      tab$from[tab$from == "#"] <- .lab_from_attr(json, root)
+      tab$from[tab$from == "#"] <- .lab_from_attr(json = json, root = root)
     }
 
-    tree <- hier_create(root = .lab_from_attr(json, root))
-    if (nrow(tab) > 0) {
-      subtots <- unique(tab$from)
-      new <- vector("list", length(subtots))
-      names(new) <- subtots
-      for (v in subtots) {
-        new[[v]] <-
+    tree <- hier_create(root = .lab_from_attr(json = json, root = root))
+    # add nodes in waves: children may precede their parent in the
+    # array, or sit under a missing one
+    pending <- tab
+    while (nrow(pending) > 0) {
+      ready <- pending$from %in% tree$leaf
+      if (!any(ready)) {
+        break
+      }
+      for (v in unique(pending$from[ready])) {
         tree <- .add_nodes(
           tree = tree,
           new = data.table(
             root = v,
-            leaf = tab$to[tab$from == v],
+            leaf = pending$to[pending$from == v],
             level = tree$level[tree$leaf == v] + 1
           )
         )
       }
+      pending <- pending[!(pending$to %in% tree$leaf), , drop = FALSE]
+    }
+    if (nrow(pending) > 0) {
+      cli::cli_abort(c(
+        "Cannot import the json hierarchy: parent node{?s} {.val {unique(pending$from)}} missing.",
+        i = "Node{?s} without a parent in the json: {.val {unique(pending$to)}}."
+      ))
     }
     tree
   }
-  .from_dt <- function(dt, root=NULL) {
+  .from_dt <- function(dt, root = NULL) {
     index <- level <- NULL
-    stopifnot(is.data.table(dt))
-    stopifnot(ncol(dt) == 2)
-    setnames(dt, c("levels", "labs"))
+    if (!is.data.table(x = dt)) {
+      cli::cli_abort(
+        "The imported data must be a {.cls data.table} with columns {.val levels} and {.val labs}."
+      )
+    }
+    if (ncol(dt) != 2) {
+      cli::cli_abort(
+        "The imported data must have exactly two columns: {.val levels} and {.val labs}."
+      )
+    }
+    # setnames() modifies by reference; keep the user's column names
+    dt <- copy(x = dt)
+    setnames(x = dt, new = c("levels", "labs"))
     rr <- unique(unlist(strsplit(dt$levels, "")))
-    stopifnot(length(rr) == 1, rr == "@")
-    stopifnot(dt$levels[1] == "@")
-    stopifnot(sum(dt$levels[1] == "@") == 1)
+    if (!(length(rr) == 1 && rr == "@")) {
+      cli::cli_abort(
+        "The {.val levels} column must only consist of {.code @} characters."
+      )
+    }
+    if (nrow(dt) == 0) {
+      cli::cli_abort("The imported data must have at least one row.")
+    }
+    if (!isTRUE(dt$levels[1] == "@")) {
+      cli::cli_abort(c(
+        "The first row of the input must be the rootnode.",
+        i = "Its first column must be a single {.code @}, the rootnode level."
+      ))
+    }
+    n_roots <- sum(dt$levels == "@")
+    if (n_roots != 1) {
+      cli::cli_abort(c(
+        "Exactly one rootnode is required, but {.val {n_roots}} rows are at the root level.",
+        i = "Only the first row can serve as the rootnode."
+      ))
+    }
     dt$labs <- as.character(dt$labs)
 
     tree <- hier_create(root = dt$labs[1])
     if (nrow(dt) == 1) {
-      tree <- .add_class(tree)
+      tree <- .add_class(tree = tree)
       return(tree)
     }
     dt$level <- nchar(dt$levels)
@@ -117,8 +184,16 @@ hier_import <- function(inp, from="json", root=NULL, keep_order = FALSE) {
       row <- which(dt$todo)[1]
       code <- dt$labs[row]
       tmp <- dt[1:(row - 1)]
-      index_parent <- tmp[level == dt$level[row] - 1, max(index)]
-      parent <- dt$labs[index_parent]
+      candidates <- tmp[level == dt$level[row] - 1, index]
+      # a node hangs below the last node one level above it
+      if (length(candidates) == 0) {
+        lev <- dt$level[row]
+        cli::cli_abort(c(
+          "No parent node found for the node {.val {code}}.",
+          x = "Row {row} is at level {lev} but no node at level {lev - 1} precedes it."
+        ))
+      }
+      parent <- dt$labs[max(candidates)]
       tree <- .add_nodes(
         tree = tree,
         new = data.table(root = parent, leaf = code, level = dt$level[row])
@@ -127,34 +202,51 @@ hier_import <- function(inp, from="json", root=NULL, keep_order = FALSE) {
     }
     tree
   }
-  .from_argus <- function(df, root=NULL) {
-    stopifnot(is.data.frame(df))
-    stopifnot(attributes(df)$hier_format == "argus")
-    return(.from_dt(data.table(df), root = root))
+  .from_argus <- function(df, root = NULL) {
+    if (!is.data.frame(df) || !identical(attributes(df)$hier_format, "argus")) {
+      cli::cli_abort(c(
+        "The {.arg inp} for {.code from = \"argus\"} must be a data.frame created by {.code hier_convert(as = \"argus\")}.",
+        i = "Pass the object itself, not a copy that lost its {.code hier_format} attribute."
+      ))
+    }
+    return(.from_dt(dt = data.table(df), root = root))
   }
-  .from_code <- function(code, root=NULL) {
+  .from_code <- function(code, root = NULL) {
     tree <- NULL
-    stopifnot(is.character(code))
-    stopifnot(attributes(code)$hier_convert == TRUE)
-    stopifnot(attributes(code)$hier_format == "code")
-    code <- paste(code[-c(1, length(code))], collapse = ";")
+    if (
+      !is.character(code) ||
+        !identical(attributes(code)$hier_convert, TRUE) ||
+        !identical(attributes(code)$hier_format, "code")
+    ) {
+      cli::cli_abort(c(
+        "The {.arg inp} for {.code from = \"code\"} must be created by {.code hier_convert(as = \"code\")}.",
+        i = "Pass the object itself, not a copy that lost its {.code hier_format} attribute."
+      ))
+    }
+    code <- glue::glue_collapse(x = code[-c(1, length(code))], sep = ";")
     eval(parse(text = code))
     return(tree)
   }
-  .from_hrc <- function(hrc, root=NULL) {
-    stopifnot(file.exists(hrc))
+  .from_hrc <- function(hrc, root = NULL) {
+    if (!file.exists(hrc)) {
+      cli::cli_abort("The file {.path {hrc}} does not exist.")
+    }
     txt <- tryCatch(readLines(hrc, warn = FALSE), error = function(e) e)
     if (inherits(txt, "error")) {
       cli::cli_abort("File {hrc} could not be read")
     }
     dt <- data.table(inp = txt)
-    dt$inp <- paste0("@", dt$inp)
+    dt$inp <- as.character(glue::glue("@{dt$inp}"))
 
     # compute levels and names
     rr <- strsplit(dt$inp, "@")
-    dt$level <- sapply(rr, function(x) {
-      paste(rep("@", times = length(x)), collapse = "")
-    })
+    dt$level <- vapply(
+      rr,
+      function(x) {
+        strrep("@", length(x))
+      },
+      character(1)
+    )
     dt$names <- sapply(rr, function(x) {
       trimws(x = tail(x, 1), which = "both")
     })
@@ -171,21 +263,29 @@ hier_import <- function(inp, from="json", root=NULL, keep_order = FALSE) {
       ),
       dt
     )
-    return(.from_dt(dt, root = NULL))
+    return(.from_dt(dt = dt, root = NULL))
   }
   .from_sdc <- function(inp) {
-    stopifnot(is.list(inp))
-    stopifnot(attributes(inp)$hier_format == "sdc")
+    if (!is.list(inp) || !identical(attributes(inp)$hier_format, "sdc")) {
+      cli::cli_abort(c(
+        "The {.arg inp} for {.code from = \"sdc\"} must be created by {.code hier_convert(as = \"sdc\")}.",
+        i = "Pass the object itself, not a copy that lost its {.code hier_format} attribute."
+      ))
+    }
 
     dt <- data.table(
       levels = inp$codes$level,
       labs = inp$codes$orig
     )
-    dt$levels <- sapply(1:nrow(dt), function(x) {
-      paste(rep("@", dt$levels[x]), collapse = "")
-    })
+    dt$levels <- vapply(
+      seq_len(nrow(dt)),
+      function(x) {
+        strrep("@", dt$levels[x])
+      },
+      character(1)
+    )
 
-    tree <- .from_dt(dt)
+    tree <- .from_dt(dt = dt)
     bogus <- inp$bogus
     if (!is.null(bogus$bogus_codes)) {
       for (i in seq_len(length(bogus$bogus_codes))) {
@@ -198,15 +298,47 @@ hier_import <- function(inp, from="json", root=NULL, keep_order = FALSE) {
           )
         )
       }
+      # if the object records the original children of the bogus codes
+      # (bogus_children), move them back and recompute all levels
+      if (!is.null(bogus$bogus_children)) {
+        for (b in names(bogus$bogus_children)) {
+          for (k in bogus$bogus_children[[b]]) {
+            tree$root[tree$leaf == k] <- b
+          }
+        }
+        # recompute the shifted levels top down
+        lvl <- rep(NA_real_, nrow(tree))
+        lvl[tree$root == tree$leaf] <- 1
+        repeat {
+          na <- which(is.na(lvl))
+          if (length(na) == 0) {
+            break
+          }
+          ready <- tree$root[na] %in% tree$leaf
+          if (!any(ready)) {
+            cli::cli_abort("Cannot recompute the levels of the sdc hierarchy.")
+          }
+          lvl[na[ready]] <- lvl[match(tree$root[na[ready]], tree$leaf)] + 1
+        }
+        tree$level <- lvl
+      }
     }
     return(tree)
   }
 
-  stopifnot(is_scalar_logical(keep_order))
-  stopifnot(is_scalar_character(from))
-  stopifnot(from %in% c("json", "df", "dt", "argus", "hrc", "code", "sdc"))
-  if (!is.null(root)) {
-    stopifnot(is_scalar_character(root))
+  if (!is_scalar_logical(x = keep_order)) {
+    cli::cli_abort("Argument {.arg keep_order} must be a single logical value.")
+  }
+  if (
+    !is_scalar_character(x = from) ||
+      !(from %in% c("json", "df", "dt", "argus", "hrc", "code", "sdc"))
+  ) {
+    cli::cli_abort(
+      'Argument {.arg from} must be one of {.val json}, {.val df}, {.val dt}, {.val argus}, {.val hrc}, {.val code} or {.val sdc}.'
+    )
+  }
+  if (!is.null(root) && !is_scalar_character(x = root)) {
+    cli::cli_abort("Argument {.arg root} must be a single character string.")
   }
 
   if (from == "json") {
@@ -214,7 +346,7 @@ hier_import <- function(inp, from="json", root=NULL, keep_order = FALSE) {
   }
   if (from %in% c("df", "dt")) {
     if (from == "df") {
-      inp <- as.data.table(inp)
+      inp <- as.data.table(x = inp)
     }
     tree <- .from_dt(dt = inp)
   }
@@ -232,7 +364,8 @@ hier_import <- function(inp, from="json", root=NULL, keep_order = FALSE) {
   }
 
   if (!keep_order) {
-    tree <- .sort(tree)
+    tree <- .sort(tree = tree)
   }
-  return(.add_class(tree))
+  .is_valid(tree = tree)
+  return(.add_class(tree = tree))
 }

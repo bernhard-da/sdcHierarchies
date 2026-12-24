@@ -29,7 +29,7 @@ h1 <- hier_add(h1, root = "a1", node = "aa1") # h1 terminals: aa1, B, C (N=3)
 h2 <- hier_create("Total", letters[1:2])      # h2 terminals: a, b (N=2)
 
 # Create the Grid
-# With add_dups = FALSE, bogus parents 'A' and 'a1' are removed.
+# With add_dups = FALSE, the bogus codes 'a1' and 'aa1' are removed.
 grid <- hier_grid(h1, h2, add_dups = FALSE, add_contributing_cells = TRUE)
 
 # The 'leaf_id' in `grid` is calculated using Column-Major order:

@@ -14,14 +14,16 @@
 #' these levels. In the latter-case, one needs to set argument
 #' `method` to `"endpos"`. This argument is ignored in case the
 #' hierarchy should be created from a named list.
-#' @param root `NULL` or a scalar characer specifying the name
+#' @param root `NULL` or a scalar character specifying the name
 #' of the overall total in case it is not encoded at the first
-#' positions of `dim`.
+#' positions of `dim`. For `method = "list"`, `root` is required and
+#' must be one of the names of `inp`.
 #' @param method either `"len"` (the default) or `"endpos"`
 #' - `"len"`: the number of characters for each of the levels
 #' needs to be specified
 #' - `"endpos"`: the end-positions for each levels need to be fixed
-#' - `"list"`: the end-positions for each levels need to be fixed
+#' - `"list"`: `inp` is a named list (see the examples); `dim_spec`
+#' is ignored and `root` must be one of the names of `inp`
 #' @param as (character) specifies the type of the return object. Possible
 #' choices are:
 #' - `"network"`: the default; a `data.table` as network. The
@@ -191,57 +193,73 @@
 #'   method = "list",
 #'   as = "df"
 #' ); d
-hier_compute <- function(inp,
-                         dim_spec = NULL,
-                         root = NULL,
-                         method = "len",
-                         as = "network") {
+hier_compute <- function(
+  inp,
+  dim_spec = NULL,
+  root = NULL,
+  method = "len",
+  as = "network"
+) {
+  if (
+    !is_scalar_character(x = as) ||
+      !(as %in% c("network", "df", "dt", "code", "argus", "sdc", "json"))
+  ) {
+    cli::cli_abort(
+      'Argument {.arg as} must be one of {.val network}, {.val df}, {.val dt}, {.val code}, {.val argus}, {.val sdc} or {.val json}.'
+    )
+  }
 
-  stopifnot(is_scalar_character(as))
-  stopifnot(as %in% c("network", "df", "dt", "code", "argus", "sdc", "json"))
-
-  stopifnot(is_scalar_character(method))
-  stopifnot(method %in% c("len", "endpos", "list"))
+  if (
+    !is_scalar_character(x = method) ||
+      !(method %in% c("len", "endpos", "list"))
+  ) {
+    cli::cli_abort(
+      'Argument {.arg method} must be one of {.val len}, {.val endpos} or {.val list}.'
+    )
+  }
 
   # compute from a nested (named) list
   .from_list <- function(dim, root) {
-    stopifnot(is_scalar_character(root))
+    if (!is_scalar_character(x = root)) {
+      cli::cli_abort(
+        "Argument {.arg root} must be a single character string for {.code method = \"list\"}."
+      )
+    }
     nn <- names(dim)
-    dim_q <- shQuote(substitute(dim))
     if (is.null(nn)) {
-      stop(paste("Argument", dim_q, "must be a named list"), call. = FALSE)
+      cli::cli_abort("Argument {.arg dim} must be a named list.")
     }
     if (sum(nn == "") > 0) {
-      e <- paste("Some elements of argument", dim_q, "are not named.")
-      stop(e, call. = FALSE)
+      cli::cli_abort("Some elements of argument {.arg dim} are not named.")
     }
 
     if (!root %in% nn) {
-      e <- c(
-        "The given name for the overall total",
-        shQuote(root),
-        "was not found in the given input list."
-      )
-      stop(paste(e, collapse = " "), call. = FALSE)
+      cli::cli_abort(c(
+        "The given name for the overall total was not found in the given input list.",
+        x = "Overall total: {.val {root}}."
+      ))
     }
 
     if (any(duplicated(nn))) {
-      stop(paste("Duplicated names in argument", dim_q, "found."), call. = FALSE)
+      cli::cli_abort(
+        "Duplicated names in argument {.arg dim} found: {.val {unique(nn[duplicated(nn)])}}."
+      )
     }
 
     all_codes <- as.character(unlist(dim))
     if (root %in% all_codes) {
-      t <- shQuote(root)
-      err <- paste("The overall total", t, "was found in", dim_q)
-      stop(err, call. = FALSE)
+      cli::cli_abort(
+        "The overall total {.val {root}} was found in {.arg dim}; it must only appear as a list name."
+      )
     }
 
     nodes <- setdiff(nn, root)
     ind <- which(!nodes %in% all_codes)
     if (length(ind) > 0) {
-      nn <- paste0("- ", nodes[ind], collapse = "\n")
-      err <- paste("The following sub-levels were not found as inputs:\n", nn)
-      stop(err, call. = FALSE)
+      cli::cli_abort(c(
+        "The following sub-levels were not found as inputs:",
+        x = "{.val {nodes[ind]}}"
+      ))
     }
 
     # generate hierarchy
@@ -263,37 +281,48 @@ hier_compute <- function(inp,
       idx <- which(!is.na(match(names(dt), tree$leaf)))[1]
       tmp <- dt[[idx]]
 
-      tree <- hier_add(tree, root = tmp$root[1], nodes = tmp$leaf)
+      tree <- hier_add(tree = tree, root = tmp$root[1], nodes = tmp$leaf)
       dt[[idx]] <- NULL
       if (length(dt) == 0) {
-        finished = TRUE
+        finished <- TRUE
       }
     }
-    tree <- .add_class(tree)
+    tree <- .add_class(tree = tree)
     return(tree)
   }
 
   # compute from a vector and the positions of the levels are
   # specified by their required length
   .from_len <- function(inp, dim_len, root) {
-    stopifnot(is.character(inp))
-    if (!is_integerish(dim_len)) {
-      e <- c(
-        "Argument", shQuote("dim_spec"), "must be",
-        "a numeric vector specifying the required number of characters",
-        "for each hierarchical level."
+    if (!is.character(inp)) {
+      cli::cli_abort("Argument {.arg inp} must be a character vector.")
+    }
+    # without elements the level extraction below runs into max(-Inf)
+    if (length(inp) == 0) {
+      cli::cli_abort("Argument {.arg inp} must have at least one element.")
+    }
+    if (!is_integerish(x = dim_len)) {
+      cli::cli_abort(
+        "Argument {.arg dim_spec} must be a numeric vector specifying the required number of characters for each hierarchical level."
       )
-      stop(paste(e, collapse = " "), call. = FALSE)
     }
 
-    stopifnot(all(dim_len > 0))
-    if (!is.null(root)) {
-      stopifnot(is_scalar_character(root))
+    if (!all(dim_len > 0)) {
+      cli::cli_abort("All elements of {.arg dim_spec} must be positive.")
     }
-    stopifnot(sum(dim_len) >= max(nchar(inp)))
+    if (!is.null(root) && !is_scalar_character(x = root)) {
+      cli::cli_abort("Argument {.arg root} must be a single character string.")
+    }
+    if (!(sum(dim_len) >= max(nchar(inp)))) {
+      cli::cli_abort(c(
+        "The codes in {.arg inp} are longer than {.arg dim_spec} allows.",
+        i = "Sum of {.arg dim_spec}: {.val {sum(dim_len)}}, longest code: {.val {max(nchar(inp))}}."
+      ))
+    }
     if (sum(any(duplicated(inp))) > 0) {
-      err <- paste("duplicated values detected in argument", shQuote("inp"), "!")
-      stop(err, call. = FALSE)
+      cli::cli_abort(
+        "duplicated values detected in argument {.arg inp}!"
+      )
     }
 
     tree_depth <- length(inp)
@@ -307,9 +336,10 @@ hier_compute <- function(inp,
         stringsAsFactors = FALSE
       )
       if (length(unique(df$path)) > 1) {
-        err <- paste("Top-Level should be included in first", dim_len[1])
-        err <- paste(err, "characters, but > 1 values were detected!")
-        stop(err, call. = FALSE)
+        cli::cli_abort(c(
+          "Top-level should be included in first {.val {dim_len[1]}} characters, but > 1 values were detected!",
+          i = "Pass {.arg root} explicitly if the top level is not part of the codes."
+        ))
       }
 
       inp <- substr(inp, dim_len[1] + 1, nchar(inp))
@@ -341,7 +371,7 @@ hier_compute <- function(inp,
       if (length(ii) > 0) {
         if (i == 2) {
           new[[i - 1]] <- data.table(
-            root = .rootnode(tree),
+            root = .rootnode(tree = tree),
             leaf = unique(substr(inp, 1, to)[ii]),
             level = i
           )
@@ -356,9 +386,9 @@ hier_compute <- function(inp,
       }
     }
 
-    tree <- .add_nodes(tree = tree, new = rbindlist(new))
-    tree <- .sort(tree)
-    .is_valid(tree)
+    tree <- .add_nodes(tree = tree, new = rbindlist(l = new))
+    tree <- .sort(tree = tree)
+    .is_valid(tree = tree)
     tree
   }
 
@@ -367,17 +397,15 @@ hier_compute <- function(inp,
   .from_endpos <- function(inp, dim_endpos, root) {
     .from_len(
       inp = inp,
-      dim_len = .endpos_to_len(dim_endpos),
+      dim_len = .endpos_to_len(end_pos = dim_endpos),
       root = root
     )
   }
 
   if (method == "list") {
-    m <- c(
-      "Argument", shQuote("dim_spec"),
-      "is ignored when constructing a hierarchy from a nested list."
+    cli::cli_inform(
+      "Argument {.arg dim_spec} is ignored when constructing a hierarchy from a nested list."
     )
-    message(paste(m, collapse = " "))
     tree <- .from_list(dim = inp, root = root)
   }
   if (method == "len") {
@@ -390,9 +418,10 @@ hier_compute <- function(inp,
   if (method == "endpos") {
     # convert endpos to length
     .endpos_to_len <- function(end_pos) {
-      if (!is_integerish(end_pos)) {
-        e <- "end positions provided in `dim_spec` must be numbers!\n"
-        stop(e, call. = FALSE)
+      if (!is_integerish(x = end_pos)) {
+        cli::cli_abort(
+          "end positions provided in {.arg dim_spec} must be numbers!"
+        )
       }
       diff(c(0, end_pos))
     }
@@ -407,6 +436,6 @@ hier_compute <- function(inp,
     return(tree)
   }
 
-  out <- hier_convert(tree, as = as)
+  out <- hier_convert(tree = tree, as = as)
   return(out)
 }

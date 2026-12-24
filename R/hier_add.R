@@ -15,16 +15,26 @@
 #' h <- hier_add(h, root = "A", nodes = c("a1", "a5"))
 #' hier_display(h)
 hier_add <- function(tree, root, nodes) {
-  .is_valid(tree)
-  stopifnot(is_scalar_character(root))
+  .is_valid(tree = tree)
+  if (!is_scalar_character(x = root)) {
+    cli::cli_abort("Argument {.arg root} must be a single character string.")
+  }
 
   # rootnode needs to exist in the tree
   if (!.exists(tree = tree, leaf = root)) {
-    stop("The root node does not exist!", call. = FALSE)
+    cli::cli_abort(
+      "The root node does not exist!",
+      x = "{.val {root}} is not in the tree."
+    )
   }
-  stopifnot(is.character(nodes))
+  if (!is.character(nodes)) {
+    cli::cli_abort("Argument {.arg nodes} must be a character vector.")
+  }
+  if (anyNA(nodes)) {
+    cli::cli_abort("Argument {.arg nodes} must not contain missing values.")
+  }
 
-  ii <- which(nodes %in% .all_nodes(tree))
+  ii <- which(nodes %in% .all_nodes(tree = tree))
   if (sum(ii) > 0) {
     warning("Some of the provided nodes already exist and are not added.")
     nodes <- nodes[!ii]
@@ -40,7 +50,7 @@ hier_add <- function(tree, root, nodes) {
       level = tree$level[tree$leaf == root] + 1
     )
   )
-  tree <- .add_class(tree)
-  .is_valid(tree)
+  tree <- .add_class(tree = tree)
+  .is_valid(tree = tree)
   tree
 }

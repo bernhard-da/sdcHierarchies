@@ -11,7 +11,9 @@ hier_nodenames(tree, root = NULL)
 or modified using \code{\link[=hier_add]{hier_add()}}, \code{\link[=hier_delete]{hier_delete()}} or \code{\link[=hier_rename]{hier_rename()}}.}
 
 \item{root}{(character) name of start node from which all lower
-level-names should be returned}
+level-names should be returned. The names are returned in depth-first
+pre-order: a node is followed by its entire subtree before the next
+sibling, with or without \code{root}.}
 }
 \description{
 This function allows to extract the all the names of the

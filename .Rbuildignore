@@ -11,3 +11,6 @@ pkgdown
 ^\.covrignore$
 ^\.github$
 ^IDEAS\.md$
+^air\.toml$
+^TASKS\.md$
+^tools$

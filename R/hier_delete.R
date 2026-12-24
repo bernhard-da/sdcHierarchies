@@ -4,7 +4,9 @@
 #' from an existing nested hierarchy.
 #'
 #' @inherit hier_add
-#' @param nodes character vector of nodes that should be deleted
+#' @param nodes character vector of nodes that should be deleted. If a
+#'   node has children, the whole subtree below it is deleted; the node's
+#'   parent keeps its other children.
 #' @export
 #' @md
 #' @examples
@@ -17,13 +19,15 @@
 #' h <- hier_delete(h, nodes = c("a1", "b1a"))
 #' hier_display(h)
 hier_delete <- function(tree, nodes) {
-  .is_valid(tree)
-  stopifnot(is.character(nodes))
-  if (.rootnode(tree) %in% nodes) {
-    stop("The rootnode cannot be deleted!", call. = FALSE)
+  .is_valid(tree = tree)
+  if (!is.character(nodes)) {
+    cli::cli_abort("Argument {.arg nodes} must be a character vector.")
+  }
+  if (.rootnode(tree = tree) %in% nodes) {
+    cli::cli_abort("The rootnode cannot be deleted!")
   }
 
-  ii <- nodes %in% .all_nodes(tree)
+  ii <- nodes %in% .all_nodes(tree = tree)
   if (!all(ii)) {
     warning("Some specified nodes were not found in the tree!\n")
     nodes <- nodes[ii]
@@ -33,9 +37,9 @@ hier_delete <- function(tree, nodes) {
   }
 
   for (node in nodes) {
-    tree <- .prune(tree, leaf = node)
+    tree <- .prune(tree = tree, leaf = node)
   }
-  tree <- .add_class(tree)
-  .is_valid(tree)
+  tree <- .add_class(tree = tree)
+  .is_valid(tree = tree)
   tree
 }
